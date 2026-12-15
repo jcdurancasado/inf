@@ -12,7 +12,7 @@ window.SOPORTE_CONFIG = {
     nombre: 'Julio C. Durán Casado',
     cedula: '016-0017787-5',
     profesion: 'Ingeniero en Redes y Telecomunicaciones',
-    telefono: '+1 000-000-0000',
+    telefono: '+1 829-421-3163',
     email: 'jcdurancasado@gmail.com',
     web: 'jcdurancasado.github.io/inf'
   },
@@ -874,7 +874,7 @@ window.SOPORTE_CONFIG = {
         { id: 'days',  label: 'Jornadas de implementación', hint: 'Días técnicos requeridos', min: 1, max: 30, step: 1, default: 2, unit: 220, unitLabel: '$220 por jornada' }
       ]
     },
-    
+
   },
 
   // ============================================

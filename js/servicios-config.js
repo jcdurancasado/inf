@@ -22,7 +22,7 @@ window.SOPORTE_CONFIG = {
   // ============================================
   rateDop: 60,
   apiBaseUrl: 'https://jcdcapi.vercel.app',
-  whatsapp: '18294213163',
+  whatsapp: '10000000000',
 
   // ============================================
   // GARANTÍA · Tramos y porcentaje sobre el total
@@ -78,10 +78,12 @@ window.SOPORTE_CONFIG = {
     { id: 'cambio-rodillo',     label: 'Cambio de rodillo',                precio: 900,  cat: 'impresora' },
     { id: 'desarmado-completo', label: 'Desarme y limpieza completa',      precio: 2000, cat: 'impresora' },
 
-    // Impresora en red
-    { id: 'wifi-impresora',     label: 'Configurar impresora WiFi',        precio: 700,  cat: 'impresora-red' },
-    { id: 'red-impresora',      label: 'Configurar impresora en red LAN',  precio: 900,  cat: 'impresora-red' },
-    { id: 'ip-fija',            label: 'Asignar IP fija a impresora',      precio: 500,  cat: 'impresora-red' },
+    // Impresora y red de impresión
+    { id: 'instalar-impresora-usb', label: 'Instalar impresora local (USB)',   precio: 500,  cat: 'impresora-red' },
+    { id: 'instalar-impresora-pos', label: 'Configurar impresora térmica POS', precio: 800,  cat: 'impresora-red' },
+    { id: 'wifi-impresora',         label: 'Configurar impresora WiFi',        precio: 700,  cat: 'impresora-red' },
+    { id: 'red-impresora',          label: 'Configurar impresora en red LAN',  precio: 900,  cat: 'impresora-red' },
+    { id: 'ip-fija',                label: 'Asignar IP fija a impresora',      precio: 500,  cat: 'impresora-red' },
 
     // Laptop / PC
     { id: 'formateo',           label: 'Formateo + Windows + Drivers',     precio: 2500, cat: 'laptop' },
@@ -96,6 +98,8 @@ window.SOPORTE_CONFIG = {
     { id: 'no-enciende-pc',     label: 'No enciende (diagnóstico PC)',     precio: 1000, cat: 'laptop' },
     { id: 'lentitud',           label: 'Optimización de rendimiento',      precio: 1000, cat: 'laptop' },
     { id: 'instalacion-office', label: 'Instalación de Office',            precio: 800,  cat: 'laptop' },
+    { id: 'pc-nueva-setup',     label: 'Puesta a punto PC/Laptop nueva',   precio: 1200, cat: 'laptop' },
+    { id: 'migracion-datos-pc', label: 'Migración de datos a equipo nuevo',precio: 1500, cat: 'laptop' },
 
     // Redes
     { id: 'config-router',      label: 'Configurar router',                precio: 1200, cat: 'red' },
@@ -824,6 +828,53 @@ window.SOPORTE_CONFIG = {
       ]
     },
 
+    // ==================== 16. PUESTA A PUNTO PCs / OFICINA ====================
+    pc_oficina: {
+      order: 16,
+      label: 'Puesta a Punto PCs y Red Local',
+      category: 'soporte',
+      categoryLabel: 'Soporte',
+      icon: 'fa-desktop',
+      desc: 'Equipos nuevos, Office, impresoras y red',
+      include: [
+        'Configuración inicial de PCs o laptops nuevas',
+        'Instalación y activación de Office / software base',
+        'Conexión de impresoras (USB, Wi-Fi o LAN)',
+        'Tendido / conexión de cable de red y pruebas',
+        'Verificación de internet y entrega operativa'
+      ],
+      base: 0,
+      baseLabel: 'Sin cargo base',
+      fields: [
+        { id: 'pcs',        label: 'PCs / Laptops a instalar', hint: 'Equipos nuevos o por configurar', min: 0, max: 100, step: 1, default: 1, unit: 20, unitLabel: '$20 por equipo' },
+        { id: 'printers',   label: 'Impresoras a configurar',  hint: 'Locales o en red',                min: 0, max: 50,  step: 1, default: 1, unit: 15, unitLabel: '$15 por impresora' },
+        { id: 'cables',     label: 'Puntos / cables de red',   hint: 'Tendido, ponchado y prueba',      min: 0, max: 200, step: 1, default: 1, unit: 20, unitLabel: '$20 por punto/cable' },
+        { id: 'office_qty', label: 'Instalaciones de Office',  hint: 'Equipos con Office instalado',    min: 0, max: 100, step: 1, default: 1, unit: 15, unitLabel: '$15 por instalación' }
+      ]
+    },
+
+    // ==================== 17. SERVIDORES E INFRAESTRUCTURA ====================
+    servidores_infra: {
+      order: 17,
+      label: 'Servidores e Infraestructura TI',
+      category: 'cloud',
+      categoryLabel: 'Cloud & CCTV',
+      icon: 'fa-server',
+      desc: 'Windows/Linux Server, AD, virtualización, VoIP',
+      include: [
+        'Despliegue o ajuste de roles y servicios críticos',
+        'Políticas de seguridad y control de accesos',
+        'Pruebas de failover / respaldo',
+        'Documentación de arquitectura'
+      ],
+      base: 600,
+      baseLabel: 'Base de ingeniería de infraestructura',
+      fields: [
+        { id: 'hosts', label: 'Servidores / nodos', hint: 'Servidores físicos o virtuales', min: 1, max: 50, step: 1, default: 1, unit: 180, unitLabel: '$180 por servidor' },
+        { id: 'days',  label: 'Jornadas de implementación', hint: 'Días técnicos requeridos', min: 1, max: 30, step: 1, default: 2, unit: 220, unitLabel: '$220 por jornada' }
+      ]
+    },
+    
   },
 
   // ============================================

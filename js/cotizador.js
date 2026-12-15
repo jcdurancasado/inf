@@ -1963,10 +1963,11 @@ const QuoteWizard = {
 
     // Equipo
     html += '<div class="rep-block">';
-    html += '  <h4 class="rep-block__title"><i class="fa-solid fa-microchip"></i> Equipo a reparar</h4>';
+    html += '  <h4 class="rep-block__title"><i class="fa-solid fa-microchip"></i> Equipo / categoría</h4>';
     html += '  <div class="tool-field" style="margin-bottom:var(--space-sm);">';
-    html += '    <label>Tipo de equipo *</label>';
+    html += '    <label>Filtrar por tipo de equipo</label>';
     html += '    <div class="rep-pills" id="repEquipo">';
+    html += '<button type="button" class="rep-pill active" data-equipo="all"><i class="fa-solid fa-border-all"></i> Todos</button>';
     cfg.equipos.forEach(function (eq) {
       html += '<button type="button" class="rep-pill" data-equipo="' + eq.id + '">';
       html += '<i class="fa-solid ' + eq.icon + '"></i> ' + eq.label;
@@ -1974,29 +1975,34 @@ const QuoteWizard = {
     });
     html += '    </div>';
     html += '  </div>';
-    html += '  <div class="tool-field" id="repMarcaWrap" style="display:none;">';
-    html += '    <label for="repMarca">Marca *</label>';
+    html += '  <div class="tool-field" id="repMarcaWrap">';
+    html += '    <label for="repMarca">Marca (opcional)</label>';
     html += '    <select id="repMarca" class="tool-input">';
-    html += '      <option value="">— Primero elige tipo de equipo —</option>';
+    html += '      <option value="">— Selecciona o escribe marca —</option>';
     html += '    </select>';
+    html += '    <input type="text" id="repMarcaManual" class="tool-input" placeholder="Escribe la marca si no está o si son varias..." style="margin-top:6px;">';
     html += '  </div>';
     html += '  <div class="tool-field" style="margin-top:var(--space-sm);">';
-    html += '    <label for="repModelo">Modelo (opcional)</label>';
-    html += '    <input type="text" id="repModelo" class="tool-input" placeholder="Ej: L3250, LaserJet M15w...">';
+    html += '    <label for="repModelo">Modelo / referencia general (opcional)</label>';
+    html += '    <input type="text" id="repModelo" class="tool-input" placeholder="Ej: L3250, LaserJet M15w, ProBook...">';
     html += '  </div>';
     html += '</div>';
 
-    // Problemas
+    // Trabajos / conceptos
     html += '<div class="rep-block">';
-    html += '  <h4 class="rep-block__title"><i class="fa-solid fa-screwdriver-wrench"></i> Trabajos realizados</h4>';
-    html += '  <p class="rep-block__hint">Marca todo lo que se hizo o se va a hacer. Precios preestablecidos.</p>';
-    html += '  <div class="rep-problems" id="repProblems" style="display:none;">';
+    html += '  <h4 class="rep-block__title"><i class="fa-solid fa-screwdriver-wrench"></i> Trabajos y servicios</h4>';
+    html += '  <p class="rep-block__hint">Marca lo que aplique, ajusta la cantidad y, si quieres, indica marca/modelo específico en el ítem.</p>';
+    html += '  <div class="rep-problems" id="repProblems">';
     cfg.problemas.forEach(function (p) {
-      html += '<label class="rep-problem" data-cat="' + p.cat + '" data-problema="' + p.id + '">';
-      html += '  <input type="checkbox" value="' + p.id + '" data-precio="' + p.precio + '">';
-      html += '  <span class="rep-problem__name">' + p.label + '</span>';
+      html += '<div class="rep-problem" data-cat="' + p.cat + '" data-problema="' + p.id + '" style="flex-wrap:wrap;gap:8px;">';
+      html += '  <label style="display:flex;align-items:center;gap:8px;flex:1;min-width:180px;cursor:pointer;">';
+      html += '    <input type="checkbox" value="' + p.id + '" data-precio="' + p.precio + '">';
+      html += '    <span class="rep-problem__name">' + p.label + '</span>';
+      html += '  </label>';
+      html += '  <input type="number" min="1" max="99" value="1" data-prob-qty="' + p.id + '" aria-label="Cantidad" style="width:58px;padding:4px 6px;border-radius:6px;background:#0a0a0f;color:#fff;border:1px solid rgba(0,240,255,0.25);text-align:center;">';
       html += '  <span class="rep-problem__price">RD$' + p.precio.toLocaleString('es-DO') + '</span>';
-      html += '</label>';
+      html += '  <input type="text" data-prob-detalle="' + p.id + '" placeholder="Marca / modelo de este ítem (opcional)" style="width:100%;padding:5px 8px;border-radius:6px;background:rgba(0,0,0,0.35);color:#e2e8f0;border:1px solid rgba(255,255,255,0.1);font-size:0.8rem;">';
+      html += '</div>';
     });
     html += '  </div>';
     html += '</div>';
@@ -2120,10 +2126,39 @@ const QuoteWizard = {
     });
 
     const marcaSel = document.getElementById('repMarca');
-    if (marcaSel) marcaSel.addEventListener('change', function (e) { self.reparacion.marca = e.target.value; });
+    const marcaManualEl = document.getElementById('repMarcaManual');
+    if (marcaSel) {
+      marcaSel.addEventListener('change', function (e) {
+        const manualVal = marcaManualEl ? marcaManualEl.value.trim() : '';
+        self.reparacion.marca = e.target.value || manualVal;
+      });
+    }
+    if (marcaManualEl) {
+      marcaManualEl.addEventListener('input', function (e) {
+        const txt = e.target.value.trim();
+        self.reparacion.marca = txt || (marcaSel ? marcaSel.value : '');
+      });
+    }
 
     const modeloEl = document.getElementById('repModelo');
     if (modeloEl) modeloEl.addEventListener('input', function (e) { self.reparacion.modelo = e.target.value; });
+
+    document.querySelectorAll('[data-prob-qty]').forEach(function (qtyInp) {
+      qtyInp.addEventListener('input', function () {
+        if (parseInt(qtyInp.value, 10) < 1) qtyInp.value = 1;
+        self.updateRepTotal();
+      });
+      qtyInp.addEventListener('change', function () {
+        if (parseInt(qtyInp.value, 10) < 1 || isNaN(parseInt(qtyInp.value, 10))) qtyInp.value = 1;
+        self.updateRepTotal();
+      });
+    });
+
+    document.querySelectorAll('[data-prob-detalle]').forEach(function (detInp) {
+      detInp.addEventListener('input', function () {
+        self.updateRepTotal();
+      });
+    });
 
     document.querySelectorAll('.rep-problem').forEach(function (label) {
       const input = label.querySelector('input');
@@ -2149,11 +2184,21 @@ const QuoteWizard = {
 
   loadMarcasByEquipo(equipo) {
     const cfg = window.SOPORTE_CONFIG;
-    const marcas = cfg.marcas[equipo] || cfg.marcas['otro'];
+    let marcas = [];
+    if (!equipo || equipo === 'all' || equipo === 'otro') {
+      const setMarcas = new Set();
+      Object.keys(cfg.marcas || {}).forEach(function (k) {
+        (cfg.marcas[k] || []).forEach(function (m) { setMarcas.add(m); });
+      });
+      marcas = Array.from(setMarcas);
+    } else {
+      marcas = cfg.marcas[equipo] || cfg.marcas['otro'] || ['Otra'];
+    }
+
     const select = document.getElementById('repMarca');
     const wrap = document.getElementById('repMarcaWrap');
     if (!select || !wrap) return;
-    select.innerHTML = '<option value="">— Selecciona la marca —</option>';
+    select.innerHTML = '<option value="">— Selecciona una marca —</option>';
     marcas.forEach(function (m) {
       const opt = document.createElement('option');
       opt.value = m;
@@ -2164,17 +2209,11 @@ const QuoteWizard = {
   },
 
   filterProblemsByEquipo(equipo) {
-    document.querySelectorAll('.rep-problem').forEach(function (label) {
-      const cat = label.dataset.cat;
-      const compatible = (cat === equipo) || (equipo === 'otro');
-      label.style.display = compatible ? 'flex' : 'none';
-      if (!compatible) {
-        const input = label.querySelector('input');
-        if (input && input.checked) {
-          input.checked = false;
-          label.classList.remove('checked');
-        }
-      }
+    document.querySelectorAll('.rep-problem').forEach(function (item) {
+      const cat = item.dataset.cat;
+      const match = (!equipo || equipo === 'all' || equipo === 'otro' || cat === equipo);
+      item.style.display = 'flex';
+      item.classList.toggle('rep-problem--match', match && equipo !== 'all');
     });
   },
 
@@ -2460,22 +2499,17 @@ const QuoteWizard = {
   updateRepTotal() {
     const self = this;
     let baseTotal = 0;
-    // ✅ Buscar todos los checkboxes seleccionados
     const checkboxes = document.querySelectorAll('.rep-problem input[type="checkbox"]:checked');
-    
+
     checkboxes.forEach(function (input) {
-      const lbl = input.closest('.rep-problem');
-      // Si el elemento está oculto por el filtro de equipo, no sumarlo
-      if (lbl && lbl.style.display === 'none') return;
-      
-      const precio = parseInt(input.getAttribute('data-precio'), 10);
-      if (!isNaN(precio)) {
-        baseTotal += precio;
-      }
+      const row = input.closest('.rep-problem');
+      const precio = parseInt(input.getAttribute('data-precio'), 10) || 0;
+      const qtyInput = row ? row.querySelector('[data-prob-qty]') : null;
+      const qty = Math.max(1, parseInt(qtyInput && qtyInput.value, 10) || 1);
+      baseTotal += precio * qty;
     });
 
-    // ✅ Calcular porcentaje de garantía
-    const tramo = self.garantiaTramos.find(function(t) { return parseInt(t.dias) === parseInt(self.garantiaSeleccionada); });
+    const tramo = self.garantiaTramos.find(function (t) { return parseInt(t.dias, 10) === parseInt(self.garantiaSeleccionada, 10); });
     let garantiaAmount = 0;
     if (tramo && tramo.pct > 0) {
       garantiaAmount = Math.round(baseTotal * tramo.pct);
@@ -2551,6 +2585,12 @@ const QuoteWizard = {
         });
       });
 
+      const extrasDopFijos = {
+        docs: 1500,
+        certificate: 500,
+        onsite: 1000, // ajusta aquí el monto real en RD$ para visita presencial
+        training: 2500
+      };
       let extrasTotal = 0;
       let urgentPct = 0;
       Object.keys(this.extrasDef).forEach(function (key) {
@@ -2559,7 +2599,9 @@ const QuoteWizard = {
         if (ex.percentage) {
           urgentPct = ex.percentage;
         } else {
-          const exDop = Math.round(ex.price * self.RATE_DOP);
+          const exDop = extrasDopFijos[key] !== undefined
+            ? extrasDopFijos[key]
+            : Math.round((ex.price || 0) * self.RATE_DOP);
           extrasTotal += exDop;
           lines.push({ label: ex.label, sub: 'Adicional', value: exDop });
         }
@@ -2588,6 +2630,12 @@ const QuoteWizard = {
       const lines = calc.lines;
       let total = calc.total;
 
+      const extrasDopFijos = {
+        docs: 1500,
+        certificate: 500,
+        onsite: 1000, // ajusta aquí el monto real en RD$ para visita presencial
+        training: 2500
+      };
       let extrasTotal = 0;
       let urgentPct = 0;
       Object.keys(this.extrasDef).forEach(function (key) {
@@ -2596,7 +2644,9 @@ const QuoteWizard = {
         if (ex.percentage) {
           urgentPct = ex.percentage;
         } else {
-          const exDop = Math.round(ex.price * self.RATE_DOP);
+          const exDop = extrasDopFijos[key] !== undefined
+            ? extrasDopFijos[key]
+            : Math.round((ex.price || 0) * self.RATE_DOP);
           extrasTotal += exDop;
           lines.push({ label: ex.label, sub: 'Adicional', value: exDop });
         }
@@ -2671,20 +2721,24 @@ const QuoteWizard = {
     const self = this;
     const lines = [];
     let total = 0;
-    const equipo = cfg.equipos.find(function (e) { return e.id === self.reparacion.equipo; });
-    const equipoLabel = equipo ? equipo.label : 'Equipo';
+    const equipo = cfg.equipos.find(function (e) { return e.id === (self.reparacion && self.reparacion.equipo); });
+    const equipoLabel = equipo ? equipo.label : 'General';
 
-    document.querySelectorAll('.rep-problem input:checked').forEach(function (input) {
-      const lbl = input.closest('.rep-problem');
-      if (lbl && lbl.style.display === 'none') return;
+    document.querySelectorAll('.rep-problem input[type="checkbox"]:checked').forEach(function (input) {
+      const row = input.closest('.rep-problem');
       const problema = cfg.problemas.find(function (p) { return p.id === input.value; });
       if (problema) {
+        const qtyInput = row ? row.querySelector('[data-prob-qty]') : null;
+        const detInput = row ? row.querySelector('[data-prob-detalle]') : null;
+        const qty = Math.max(1, parseInt(qtyInput && qtyInput.value, 10) || 1);
+        const detalleItem = detInput && detInput.value.trim() ? ' · ' + detInput.value.trim() : '';
+        const subtotal = problema.precio * qty;
         lines.push({
-          label: problema.label,
-          sub: equipoLabel + (self.reparacion.marca ? ' · ' + self.reparacion.marca : '') + (self.reparacion.modelo ? ' ' + self.reparacion.modelo : ''),
-          value: problema.precio
+          label: problema.label + (qty > 1 ? ' (×' + qty + ')' : ''),
+          sub: (equipoLabel + (self.reparacion && self.reparacion.marca ? ' · ' + self.reparacion.marca : '') + (self.reparacion && self.reparacion.modelo ? ' ' + self.reparacion.modelo : '') + detalleItem).trim(),
+          value: subtotal
         });
-        total += problema.precio;
+        total += subtotal;
       }
     });
     return { lines: lines, total: total };

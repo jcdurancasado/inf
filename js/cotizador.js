@@ -2489,10 +2489,7 @@ const QuoteWizard = {
     if (!el) return;
     if (!this.service) { el.textContent = 'RD$0'; return; }
     const calc = this.calculate();
-    const isReparacion = this.service === 'reparacion';
-    const isAccesorios = this.service === 'accesorios';
-    const esDOP = isReparacion || isAccesorios;
-    const totalDOP = esDOP ? calc.total : Math.round(calc.total * this.RATE_DOP);
+    const totalDOP = Math.round(calc.total || 0);
     el.textContent = 'RD$' + totalDOP.toLocaleString('es-DO');
   },
 
@@ -2668,24 +2665,40 @@ const QuoteWizard = {
       return { lines: lines, total: total };
     }
 
-    // ------------------ SERVICIOS NORMALES ------------------
+    // ------------------ SERVICIOS NORMALES (100% DOP) ------------------
     const cfg = this.services[this.service];
     if (!cfg) return { lines: [], total: 0 };
 
     const lines = [];
     const _rateN = self.RATE_DOP;
-    let subtotal = cfg.base;
-    lines.push({ label: (cfg.baseLabel || cfg.label + ' · base'), value: cfg.base });
+    const baseDOP = Math.round((cfg.base || 0) * _rateN);
+    let subtotalDOP = baseDOP;
 
-    cfg.fields.forEach(function (f) {
+    if (baseDOP > 0) {
+      lines.push({ label: (cfg.baseLabel || cfg.label + ' · base'), value: baseDOP });
+    }
+
+    (cfg.fields || []).forEach(function (f) {
       const qty = self.values[f.id] || 0;
-      const cost = qty * f.unit;
-      subtotal += cost;
       const unitDOP = Math.round((f.unit || 0) * _rateN);
-      lines.push({ label: f.label, sub: qty + ' × RD$' + unitDOP.toLocaleString('es-DO'), value: cost });
+      const costDOP = qty * unitDOP;
+      subtotalDOP += costDOP;
+      lines.push({
+        label: f.label,
+        sub: qty + ' × RD$' + unitDOP.toLocaleString('es-DO'),
+        value: costDOP
+      });
     });
 
-    let extrasTotal = 0;
+    // Extras fijos en DOP (cobro único por servicio/cotización, nunca por producto)
+    const extrasDopFijos = {
+      docs: 1500,
+      certificate: 500,
+      onsite: 1000, // 👈 cambia aquí el valor único en RD$ de visita presencial (ej: 1000 o 1500)
+      training: 2500
+    };
+
+    let extrasTotalDOP = 0;
     let urgentPct = 0;
     Object.keys(this.extrasDef).forEach(function (key) {
       if (!self.extras[key]) return;
@@ -2693,27 +2706,30 @@ const QuoteWizard = {
       if (ex.percentage) {
         urgentPct = ex.percentage;
       } else {
-        extrasTotal += ex.price;
-        lines.push({ label: ex.label, value: ex.price });
+        const exDop = extrasDopFijos[key] !== undefined
+          ? extrasDopFijos[key]
+          : Math.round((ex.price || 0) * _rateN);
+        extrasTotalDOP += exDop;
+        lines.push({ label: ex.label, sub: 'Adicional único (DOP)', value: exDop });
       }
     });
 
-    let total = subtotal + extrasTotal;
+    let totalDOP = subtotalDOP + extrasTotalDOP;
 
     const tramo = this.garantiaTramos.find(function (t) { return t.dias === self.garantiaSeleccionada; });
     if (tramo && tramo.pct > 0) {
-      const gAmount = Math.round(total * tramo.pct);
-      lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%', value: gAmount });
-      total += gAmount;
+      const gAmountDOP = Math.round(totalDOP * tramo.pct);
+      lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%', value: gAmountDOP });
+      totalDOP += gAmountDOP;
     }
 
     if (urgentPct > 0) {
-      const urgAmount = Math.round(total * urgentPct);
-      lines.push({ label: 'Entrega urgente', sub: '+' + (urgentPct * 100) + '%', value: urgAmount });
-      total += urgAmount;
+      const urgAmountDOP = Math.round(totalDOP * urgentPct);
+      lines.push({ label: 'Entrega urgente', sub: '+' + (urgentPct * 100) + '%', value: urgAmountDOP });
+      totalDOP += urgAmountDOP;
     }
 
-    return { lines: lines, total: total };
+    return { lines: lines, total: totalDOP, moneda: 'DOP' };
   },
 
   calcularReparacion() {
@@ -2774,10 +2790,7 @@ const QuoteWizard = {
     const lines = calc.lines;
     const total = calc.total;
     const isReparacion = this.service === 'reparacion';
-    const isAccesorios = this.service === 'accesorios';
-    const esDOP = isReparacion || isAccesorios;
-    const rate = this.RATE_DOP;
-    const dop = esDOP ? total : Math.round(total * rate);
+    const dop = Math.round(total || 0);
 
     let html = '';
 
@@ -2803,7 +2816,7 @@ const QuoteWizard = {
 
     lines.forEach(function (l) {
       const sub = l.sub ? '<small>' + l.sub + '</small>' : '';
-      const valueDOP = esDOP ? l.value : Math.round(l.value * rate);
+      const valueDOP = Math.round(l.value || 0);
       const price = 'RD$' + valueDOP.toLocaleString('es-DO');
       html += '<div class="quote-summary__row">';
       html += '  <span class="quote-summary__label">' + l.label + sub + '</span>';
@@ -3207,9 +3220,7 @@ const QuoteWizard = {
     const lines = calc.lines;
     const total = calc.total;
     const isReparacion = this.service === 'reparacion';
-    const isAccesorios = this.service === 'accesorios';
-    const esDOP = isReparacion || isAccesorios;
-    const dop = esDOP ? total : Math.round(total * this.RATE_DOP);
+    const dop = Math.round(total || 0);
     const date = new Date().toLocaleDateString('es-DO', { day: '2-digit', month: 'long', year: 'numeric' });
 
     const esFactura = isReparacion && this.reparacion && this.reparacion.tipoDoc === 'factura';
@@ -3242,10 +3253,9 @@ const QuoteWizard = {
     }
     txt += '\n── DETALLE ────────────────────────────\n';
 
-    const _rateTxt = this.RATE_DOP;
     lines.forEach(function (l) {
       const sub = l.sub ? ' (' + l.sub + ')' : '';
-      const valueDOP = esDOP ? l.value : Math.round(l.value * _rateTxt);
+      const valueDOP = Math.round(l.value || 0);
       txt += '• ' + l.label + sub + '\n';
       txt += '  RD$' + valueDOP.toLocaleString('es-DO') + '\n';
     });
@@ -3393,13 +3403,12 @@ const QuoteWizard = {
     if (!this.service) return '';
 
     const isReparacion = this.service === 'reparacion';
-    const isAccesorios = this.service === 'accesorios';
-    const esDOP = isReparacion || isAccesorios;
+    const esDOP = true;
     const calc  = this.calculate();
     const lines = calc.lines;
-    const total = calc.total;
-    const dop   = esDOP ? total : Math.round(total * this.RATE_DOP);
-    const usd   = esDOP ? null : total;
+    const total = Math.round(calc.total || 0);
+    const dop   = total;
+    const usd   = null;
     const date  = new Date().toLocaleDateString('es-DO', { day: '2-digit', month: 'long', year: 'numeric' });
 
     const rep       = isReparacion ? this.reparacion : null;
@@ -3555,13 +3564,10 @@ const QuoteWizard = {
     }
 
     const isReparacion = this.service === 'reparacion';
-    const isAccesorios = this.service === 'accesorios';
-    const esDOP = isReparacion || isAccesorios;
     const calc = this.calculate();
     const lines = calc.lines;
-    const total = calc.total;
-    const dop = esDOP ? total : Math.round(total * this.RATE_DOP);
-    const usd = esDOP ? null : total;
+    const total = Math.round(calc.total || 0);
+    const dop = total;
     const date = new Date().toLocaleDateString('es-DO', { day: '2-digit', month: 'long', year: 'numeric' });
 
     const prov = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.proveedor) || {};
@@ -3636,7 +3642,7 @@ const QuoteWizard = {
     let rows = '';
     lines.forEach(function (l) {
       const sub = l.sub ? '<div class="row-sub">' + l.sub + '</div>' : '';
-      const lValueDOP = esDOP ? l.value : Math.round(l.value * rate);
+      const lValueDOP = Math.round(l.value || 0);
       const price = 'RD$' + lValueDOP.toLocaleString('es-DO');
       rows += '<tr>';
       rows += '  <td>' + l.label + sub + '</td>';

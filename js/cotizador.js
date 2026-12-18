@@ -1256,12 +1256,14 @@ const QuoteWizard = {
       }
     }
 
-    // ✅ OBLIGAR A SELECCIONAR EQUIPO EN REPARACIÓN
     if (this.currentStep === 2 && this.service === 'reparacion') {
-      if (!this.reparacion || !this.reparacion.equipo) {
-        if (typeof Toast !== 'undefined') Toast.show('Debes seleccionar un tipo de equipo antes de avanzar', 'warning', 2500);
+      const marcados = this._getProblemasMarcados();
+      if (!marcados.length) {
+        if (typeof Toast !== 'undefined') Toast.show('Marca al menos un trabajo o servicio', 'warning', 2200);
         return;
       }
+      const okModal = await this.abrirModalDetalleReparacion(marcados);
+      if (!okModal) return;
     }
 
     if (this.currentStep === 3) {
@@ -1994,14 +1996,17 @@ const QuoteWizard = {
     html += '  <p class="rep-block__hint">Marca lo que aplique, ajusta la cantidad y, si quieres, indica marca/modelo específico en el ítem.</p>';
     html += '  <div class="rep-problems" id="repProblems">';
     cfg.problemas.forEach(function (p) {
-      html += '<div class="rep-problem" data-cat="' + p.cat + '" data-problema="' + p.id + '" style="flex-wrap:wrap;gap:8px;">';
-      html += '  <label style="display:flex;align-items:center;gap:8px;flex:1;min-width:180px;cursor:pointer;">';
+      html += '<div class="rep-problem" data-cat="' + p.cat + '" data-problema="' + p.id + '" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">';
+      html += '  <label style="display:flex;align-items:center;gap:8px;flex:1;min-width:190px;cursor:pointer;">';
       html += '    <input type="checkbox" value="' + p.id + '" data-precio="' + p.precio + '">';
       html += '    <span class="rep-problem__name">' + p.label + '</span>';
       html += '  </label>';
-      html += '  <input type="number" min="1" max="99" value="1" data-prob-qty="' + p.id + '" aria-label="Cantidad" style="width:58px;padding:4px 6px;border-radius:6px;background:#0a0a0f;color:#fff;border:1px solid rgba(0,240,255,0.25);text-align:center;">';
-      html += '  <span class="rep-problem__price">RD$' + p.precio.toLocaleString('es-DO') + '</span>';
-      html += '  <input type="text" data-prob-detalle="' + p.id + '" placeholder="Marca / modelo de este ítem (opcional)" style="width:100%;padding:5px 8px;border-radius:6px;background:rgba(0,0,0,0.35);color:#e2e8f0;border:1px solid rgba(255,255,255,0.1);font-size:0.8rem;">';
+      html += '  <div style="display:inline-flex;align-items:center;gap:4px;">';
+      html += '    <button type="button" class="acc-btn" data-prob-minus="' + p.id + '" style="width:30px;height:30px;font-size:1rem;">−</button>';
+      html += '    <input type="number" min="1" max="99" value="1" data-prob-qty="' + p.id + '" aria-label="Cantidad" style="width:52px;height:30px;border-radius:6px;background:#0a0a0f;color:#fff;border:1px solid rgba(0,240,255,0.25);text-align:center;">';
+      html += '    <button type="button" class="acc-btn" data-prob-plus="' + p.id + '" style="width:30px;height:30px;font-size:1rem;">+</button>';
+      html += '  </div>';
+      html += '  <span class="rep-problem__price" data-prob-subtotal="' + p.id + '">RD$' + p.precio.toLocaleString('es-DO') + '</span>';
       html += '</div>';
     });
     html += '  </div>';
@@ -2143,31 +2148,56 @@ const QuoteWizard = {
     const modeloEl = document.getElementById('repModelo');
     if (modeloEl) modeloEl.addEventListener('input', function (e) { self.reparacion.modelo = e.target.value; });
 
-    document.querySelectorAll('[data-prob-qty]').forEach(function (qtyInp) {
-      qtyInp.addEventListener('input', function () {
-        if (parseInt(qtyInp.value, 10) < 1) qtyInp.value = 1;
-        self.updateRepTotal();
-      });
-      qtyInp.addEventListener('change', function () {
-        if (parseInt(qtyInp.value, 10) < 1 || isNaN(parseInt(qtyInp.value, 10))) qtyInp.value = 1;
+    document.querySelectorAll('.rep-problem input[type="checkbox"]').forEach(function (chk) {
+      chk.addEventListener('change', function () {
+        const row = chk.closest('.rep-problem');
+        self.renderUnidadesProblema(row, chk.value);
         self.updateRepTotal();
       });
     });
 
-    document.querySelectorAll('[data-prob-detalle]').forEach(function (detInp) {
-      detInp.addEventListener('input', function () {
-        self.updateRepTotal();
+    document.querySelectorAll('[data-prob-qty]').forEach(function (qtyInp) {
+      function onQtyChange() {
+        const pid = qtyInp.getAttribute('data-prob-qty');
+        self._setCantidadProblema(pid, qtyInp.value);
+      }
+      qtyInp.addEventListener('input', onQtyChange);
+      qtyInp.addEventListener('change', onQtyChange);
+    });
+
+    document.querySelectorAll('[data-prob-minus]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const pid = btn.getAttribute('data-prob-minus');
+        const inp = document.querySelector('[data-prob-qty="' + pid + '"]');
+        const cur = parseInt(inp && inp.value, 10) || 1;
+        self._setCantidadProblema(pid, cur - 1);
+      });
+    });
+
+    document.querySelectorAll('[data-prob-plus]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const pid = btn.getAttribute('data-prob-plus');
+        const inp = document.querySelector('[data-prob-qty="' + pid + '"]');
+        const cur = parseInt(inp && inp.value, 10) || 1;
+        self._setCantidadProblema(pid, cur + 1);
       });
     });
 
     document.querySelectorAll('.rep-problem').forEach(function (label) {
       const input = label.querySelector('input');
       if (!input) return;
+
       input.addEventListener('change', function () {
         label.classList.toggle('checked', input.checked);
         self.reparacion.problemas = Array.from(document.querySelectorAll('.rep-problem input:checked'))
           .map(function (i) { return i.value; });
         self.updateRepTotal();
+      });
+
+      label.addEventListener('click', function (e) {
+        if (e.target.closest('button, input, [data-prob-minus], [data-prob-plus], [data-prob-qty]')) return;
+        input.checked = !input.checked;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
       });
     });
 
@@ -2518,6 +2548,24 @@ const QuoteWizard = {
     return total;
   },
 
+  renderUnidadesProblema(row, problemaId) {
+    const cfg = window.SOPORTE_CONFIG;
+    const prob = (cfg.problemas || []).find(function (p) { return p.id === problemaId; });
+    const chk = row ? row.querySelector('input[type="checkbox"]') : null;
+    const qtyInp = row ? row.querySelector('[data-prob-qty]') : null;
+    let wrap = row ? row.querySelector('.rep-item-units') : null;
+    if (!row || !chk || !chk.checked || !prob || !prob.requiereDetallePorUnidad) { if (wrap) wrap.remove(); return; }
+    const qty = Math.max(1, parseInt(qtyInp && qtyInp.value, 10) || 1);
+    if (!wrap) { wrap = document.createElement('div'); wrap.className = 'rep-item-units'; wrap.style.cssText = 'width:100%;display:flex;flex-direction:column;gap:6px;margin-top:8px;'; row.appendChild(wrap); }
+    const prevVals = Array.from(wrap.querySelectorAll('[data-unit-device]')).map(function (i) { return i.value; });
+    let html = '';
+    for (let i = 0; i < qty; i++) {
+      const val = (prevVals[i] || '').replace(/"/g, '&quot;');
+      html += '<input type="text" class="tool-input" data-unit-device="' + i + '" placeholder="Equipo #' + (i + 1) + ' (marca / modelo)" value="' + val + '" style="padding:6px 10px;font-size:0.82rem;">';
+    }
+    wrap.innerHTML = html;
+  },
+
   imprimirTargetica() {
     if (typeof window.JCDC_Targetica === 'undefined' || typeof window.JCDC_Targetica.print !== 'function') {
       if (typeof Toast !== 'undefined') Toast.show('Módulo targetica.js no cargado', 'error', 2500);
@@ -2732,31 +2780,186 @@ const QuoteWizard = {
     return { lines: lines, total: totalDOP, moneda: 'DOP' };
   },
 
+  _getProblemasMarcados() {
+    const cfg = window.SOPORTE_CONFIG || {};
+    const out = [];
+    document.querySelectorAll('.rep-problem input[type="checkbox"]:checked').forEach(function (input) {
+      const row = input.closest('.rep-problem');
+      const prob = (cfg.problemas || []).find(function (p) { return p.id === input.value; });
+      if (!prob) return;
+      const qtyInput = row ? row.querySelector('[data-prob-qty]') : null;
+      const qty = Math.max(1, parseInt(qtyInput && qtyInput.value, 10) || 1);
+      out.push({ id: prob.id, label: prob.label, precio: prob.precio, qty: qty });
+    });
+    return out;
+  },
+
+  _setCantidadProblema(problemaId, nuevaQty) {
+    const row = document.querySelector('.rep-problem[data-problema="' + problemaId + '"]');
+    if (!row) return;
+    const chk = row.querySelector('input[type="checkbox"]');
+    const qtyInp = row.querySelector('[data-prob-qty]');
+    const subEl = row.querySelector('[data-prob-subtotal]');
+    const precio = chk ? (parseInt(chk.getAttribute('data-precio'), 10) || 0) : 0;
+
+    const qty = Math.max(1, Math.min(99, parseInt(nuevaQty, 10) || 1));
+    if (qtyInp) qtyInp.value = qty;
+    if (chk && !chk.checked) {
+      chk.checked = true;
+      row.classList.add('checked');
+    }
+    if (subEl) subEl.textContent = 'RD$' + (precio * qty).toLocaleString('es-DO');
+
+    if (this.reparacion) {
+      this.reparacion.problemas = Array.from(document.querySelectorAll('.rep-problem input[type="checkbox"]:checked'))
+        .map(function (i) { return i.value; });
+    }
+    this.updateRepTotal();
+  },
+
+  abrirModalDetalleReparacion(marcados) {
+    this._inyectarEstilosModal();
+    const rep = this.reparacion || (this.reparacion = {});
+    rep.detallesPorProblema = rep.detallesPorProblema || {};
+    const eqGeneralMarca = (rep.marca || '').trim();
+    const eqGeneralModelo = (rep.modelo || '').trim();
+
+    return new Promise(function (resolve) {
+      const overlay = document.createElement('div');
+      overlay.className = 'pwd-overlay';
+
+      let itemsHtml = '';
+      marcados.forEach(function (item) {
+        const prevList = Array.isArray(rep.detallesPorProblema[item.id]) ? rep.detallesPorProblema[item.id] : [];
+        itemsHtml += '<div class="rep-modal-item" data-modal-prob="' + item.id + '" style="text-align:left;padding:12px;margin-bottom:10px;border-radius:8px;background:#0a0a0f;border:1px solid rgba(0,240,255,0.2);">';
+        itemsHtml += '  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">';
+        itemsHtml += '    <strong style="color:#fff;font-size:0.92rem;">' + item.label + ' <span style="color:#00f0ff;">(×' + item.qty + ')</span></strong>';
+        itemsHtml += '    <button type="button" class="pwd-btn pwd-btn--ghost" data-copy-general="' + item.id + '" style="padding:5px 10px;font-size:0.7rem;flex:0 0 auto;">Usar equipo general</button>';
+        itemsHtml += '  </div>';
+
+        for (let i = 0; i < item.qty; i++) {
+          const prev = prevList[i] || {};
+          const mVal = (prev.marca || '').replace(/"/g, '&quot;');
+          const modVal = (prev.modelo || '').replace(/"/g, '&quot;');
+          itemsHtml += '  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">';
+          itemsHtml += '    <input type="text" class="tool-input" data-unit-marca="' + i + '" placeholder="Unidad #' + (i + 1) + ' · Marca" value="' + mVal + '" style="padding:8px 10px;font-size:0.84rem;">';
+          itemsHtml += '    <input type="text" class="tool-input" data-unit-modelo="' + i + '" placeholder="Unidad #' + (i + 1) + ' · Modelo" value="' + modVal + '" style="padding:8px 10px;font-size:0.84rem;">';
+          itemsHtml += '  </div>';
+        }
+        itemsHtml += '</div>';
+      });
+
+      overlay.innerHTML =
+        '<div class="pwd-modal" role="dialog" aria-modal="true" style="max-width:600px;max-height:85vh;overflow:auto;">' +
+        '  <h3 class="pwd-modal__title">MARCA Y MODELO POR SERVICIO</h3>' +
+        '  <p class="pwd-modal__desc">Especifica en qué equipo se aplica cada trabajo seleccionado.</p>' +
+        '  <div id="repModalItems">' + itemsHtml + '</div>' +
+        '  <p class="pwd-modal__error" id="repModalError"></p>' +
+        '  <div class="pwd-modal__actions">' +
+        '    <button type="button" class="pwd-btn pwd-btn--ghost" id="repModalCancel">Volver</button>' +
+        '    <button type="button" class="pwd-btn pwd-btn--primary" id="repModalOk">Guardar y continuar</button>' +
+        '  </div>' +
+        '  <button type="button" class="pwd-modal__close" id="repModalClose" aria-label="Cerrar">×</button>' +
+        '</div>';
+
+      document.body.appendChild(overlay);
+      document.body.classList.add('jcdc-modal-open');
+
+      function cerrar(res) {
+        document.body.classList.remove('jcdc-modal-open');
+        overlay.classList.add('pwd-overlay--closing');
+        setTimeout(function () { overlay.remove(); }, 200);
+        resolve(res);
+      }
+
+      overlay.querySelectorAll('[data-copy-general]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const box = btn.closest('[data-modal-prob]');
+          if (!box) return;
+          box.querySelectorAll('[data-unit-marca]').forEach(function (inp) {
+            if (!inp.value.trim() && eqGeneralMarca) inp.value = eqGeneralMarca;
+          });
+          box.querySelectorAll('[data-unit-modelo]').forEach(function (inp) {
+            if (!inp.value.trim() && eqGeneralModelo) inp.value = eqGeneralModelo;
+          });
+        });
+      });
+
+      overlay.querySelector('#repModalOk').addEventListener('click', function () {
+        const boxes = overlay.querySelectorAll('[data-modal-prob]');
+        let faltan = false;
+        const nuevoMapa = {};
+
+        boxes.forEach(function (box) {
+          const pid = box.getAttribute('data-modal-prob');
+          const marcas = Array.from(box.querySelectorAll('[data-unit-marca]'));
+          const modelos = Array.from(box.querySelectorAll('[data-unit-modelo]'));
+          const lista = [];
+          for (let i = 0; i < marcas.length; i++) {
+            const m = marcas[i].value.trim();
+            const mod = modelos[i] ? modelos[i].value.trim() : '';
+            if (!m && !mod) faltan = true;
+            lista.push({ marca: m, modelo: mod });
+          }
+          nuevoMapa[pid] = lista;
+        });
+
+        if (faltan) {
+          const err = overlay.querySelector('#repModalError');
+          if (err) err.textContent = 'Completa marca o modelo en cada unidad.';
+          return;
+        }
+
+        rep.detallesPorProblema = nuevoMapa;
+        cerrar(true);
+      });
+
+      overlay.querySelector('#repModalCancel').addEventListener('click', function () { cerrar(false); });
+      overlay.querySelector('#repModalClose').addEventListener('click', function () { cerrar(false); });
+      overlay.addEventListener('click', function (e) { if (e.target === overlay) cerrar(false); });
+    });
+  },
+
   calcularReparacion() {
-    const cfg = window.SOPORTE_CONFIG;
+    const cfg = window.SOPORTE_CONFIG || {};
     const self = this;
     const lines = [];
     let total = 0;
-    const equipo = cfg.equipos.find(function (e) { return e.id === (self.reparacion && self.reparacion.equipo); });
-    const equipoLabel = equipo ? equipo.label : 'General';
+    const rep = self.reparacion || {};
+    const eqId = rep.equipo;
+    const equipo = (cfg.equipos || []).find(function (e) { return e.id === eqId; });
+    const equipoLabel = (eqId && eqId !== 'all' && equipo) ? equipo.label : 'Equipo general';
+    const mapa = rep.detallesPorProblema || {};
 
     document.querySelectorAll('.rep-problem input[type="checkbox"]:checked').forEach(function (input) {
       const row = input.closest('.rep-problem');
-      const problema = cfg.problemas.find(function (p) { return p.id === input.value; });
-      if (problema) {
-        const qtyInput = row ? row.querySelector('[data-prob-qty]') : null;
-        const detInput = row ? row.querySelector('[data-prob-detalle]') : null;
-        const qty = Math.max(1, parseInt(qtyInput && qtyInput.value, 10) || 1);
-        const detalleItem = detInput && detInput.value.trim() ? ' · ' + detInput.value.trim() : '';
-        const subtotal = problema.precio * qty;
-        lines.push({
-          label: problema.label + (qty > 1 ? ' (×' + qty + ')' : ''),
-          sub: (equipoLabel + (self.reparacion && self.reparacion.marca ? ' · ' + self.reparacion.marca : '') + (self.reparacion && self.reparacion.modelo ? ' ' + self.reparacion.modelo : '') + detalleItem).trim(),
-          value: subtotal
-        });
-        total += subtotal;
-      }
+      const problema = (cfg.problemas || []).find(function (p) { return p.id === input.value; });
+      if (!problema) return;
+
+      const qtyInput = row ? row.querySelector('[data-prob-qty]') : null;
+      const qty = Math.max(1, parseInt(qtyInput && qtyInput.value, 10) || 1);
+      const subtotal = problema.precio * qty;
+
+      const units = Array.isArray(mapa[problema.id]) ? mapa[problema.id] : [];
+      const unitsTxt = units
+        .map(function (u, idx) {
+          const txt = [u.marca, u.modelo].filter(Boolean).join(' ').trim();
+          return txt ? ('#' + (idx + 1) + ': ' + txt) : '';
+        })
+        .filter(Boolean)
+        .join(' | ');
+
+      const baseEq = [equipoLabel, rep.marca, rep.modelo].filter(Boolean).join(' · ');
+      const sub = unitsTxt ? unitsTxt : baseEq;
+
+      lines.push({
+        label: problema.label + (qty > 1 ? ' (×' + qty + ')' : ''),
+        sub: sub,
+        value: subtotal
+      });
+      total += subtotal;
     });
+
     return { lines: lines, total: total };
   },
 

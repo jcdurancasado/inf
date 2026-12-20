@@ -1,6 +1,6 @@
 /**
  * JCDURANCASADO · Configuración de Servicios
- * v4 — 13 servicios + garantía con precio + validez admin
+ * v4 — 17 servicios + garantía con precio + validez admin
  * ⚙️ EDITA AQUÍ: precios, marcas, datos del proveedor
  */
 window.SOPORTE_CONFIG = {
@@ -48,6 +48,7 @@ window.SOPORTE_CONFIG = {
     { id: 'red',            label: 'Red / Router',       icon: 'fa-network-wired' },
     { id: 'servidor',       label: 'Servidor / NAS',     icon: 'fa-server' },
     { id: 'cctv',           label: 'Cámara / DVR',       icon: 'fa-video' },
+    { id: 'pantallas',      label: 'TV / Pantallas',     icon: 'fa-tv' },
     { id: 'otro',           label: 'Otro equipo',        icon: 'fa-microchip' }
   ],
 
@@ -61,6 +62,7 @@ window.SOPORTE_CONFIG = {
     'red':            ['TP-Link', 'D-Link', 'Mikrotik', 'Cisco', 'Ubiquiti', 'Netgear', 'Huawei', 'Tenda', 'Linksys', 'Fortinet', 'Juniper', 'Otra'],
     'servidor':       ['Dell', 'HP', 'Lenovo', 'Supermicro', 'Synology', 'QNAP', 'Western Digital', 'Otra'],
     'cctv':           ['Hikvision', 'Dahua', 'Reolink', 'Axis', 'Bosch', 'Uniview', 'Otra'],
+    'pantallas':      ['Samsung', 'LG', 'TCL', 'Hisense', 'Roku', 'Otra'],
     'otro':           ['Otra']
   },
 
@@ -123,7 +125,20 @@ window.SOPORTE_CONFIG = {
     { id: 'cctv-config-nvr',    label: 'Configurar NVR / grabador',        precio: 1500, cat: 'cctv' },
     { id: 'cctv-reemplazo',     label: 'Reemplazo de cámara dañada',       precio: 2000, cat: 'cctv' },
     { id: 'cctv-acceso-remoto', label: 'Configurar acceso remoto CCTV',    precio: 1200, cat: 'cctv' },
-    { id: 'cctv-mantenimiento', label: 'Mantenimiento preventivo CCTV',    precio: 2500, cat: 'cctv' }
+    { id: 'cctv-mantenimiento', label: 'Mantenimiento preventivo CCTV',    precio: 2500, cat: 'cctv' },
+
+    // Nuevos trabajos (Windows/OS, Office, LaserJet, TV 32", Abanico)
+    { id: 'os-reinstall',     label: 'Reinstalación de Windows / Cambio de sistema operativo', precio: 1500, cat: 'laptop',    requiereDetallePorUnidad: true },
+    { id: 'respaldo-datos',   label: 'Respaldo previo de información',                       precio: 1000, cat: 'laptop',    requiereDetallePorUnidad: false },
+    { id: 'cambio-bateria',   label: 'Cambio de batería interna (laptop)',                   precio: 1200, cat: 'laptop',    requiereDetallePorUnidad: true },
+    { id: 'reparacion-bisagra', label: 'Reparación de bisagras / carcasa',                   precio: 1800, cat: 'laptop',    requiereDetallePorUnidad: true },
+    { id: 'ciss-setup',       label: 'Instalación / purga sistema continuo (CISS)',          precio: 1500, cat: 'impresora', requiereDetallePorUnidad: true },
+    { id: 'printer-setup',    label: 'Encendido, prueba y configuración de impresora',       precio: 1200, cat: 'impresora', requiereDetallePorUnidad: true },
+    { id: 'patch-panel',      label: 'Ponchado / orden de patch panel',                    precio: 1500, cat: 'red',       requiereDetallePorUnidad: false },
+    { id: 'tv-mount',         label: 'Instalación / movimiento de TV en base',             precio: 1200, cat: 'pantallas', requiereDetallePorUnidad: true },
+    { id: 'fan-wall',         label: 'Instalación de abanico de pared',                    precio: 800,  cat: 'pantallas', requiereDetallePorUnidad: true },
+    { id: 'fan-ceiling',      label: 'Instalación de abanico de techo',                    precio: 1200, cat: 'pantallas', requiereDetallePorUnidad: true },
+    { id: 'fan-pedestal',     label: 'Armado / instalación de abanico de pedestal',        precio: 600,  cat: 'pantallas', requiereDetallePorUnidad: true }
   ],
 
   // ============================================
@@ -901,10 +916,11 @@ window.SOPORTE_CONFIG = {
       excludes: ['training', 'mentoria']   // ya incluyen certificado
     },
     onsite: {
-      label: 'Visita presencial',
-      price: 100,
+      label: 'Visita presencial (cobro único)',
+      price: 6000,
       icon: 'fa-map-location-dot',
-      excludes: ['reparacion']              // reparación ya es presencial por defecto
+      unicoPorCotizacion: true,
+      garantiaIncluida: true
     },
     training: {
       label: 'Capacitación al equipo (4h)',

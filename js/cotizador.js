@@ -1977,29 +1977,28 @@ const QuoteWizard = {
     });
     html += '    </div>';
     html += '  </div>';
-    html += '  <div class="tool-field" id="repMarcaWrap">';
-    html += '    <label for="repMarca">Marca (opcional)</label>';
-    html += '    <select id="repMarca" class="tool-input">';
-    html += '      <option value="">— Selecciona o escribe marca —</option>';
-    html += '    </select>';
-    html += '    <input type="text" id="repMarcaManual" class="tool-input" placeholder="Escribe la marca si no está o si son varias..." style="margin-top:6px;">';
-    html += '  </div>';
-    html += '  <div class="tool-field" style="margin-top:var(--space-sm);">';
-    html += '    <label for="repModelo">Modelo / referencia general (opcional)</label>';
-    html += '    <input type="text" id="repModelo" class="tool-input" placeholder="Ej: L3250, LaserJet M15w, ProBook...">';
+    html += '  <div id="repMarcaWrap" style="display:none;">';
+    html += '    <select id="repMarca" aria-hidden="true" tabindex="-1"></select>';
+    html += '    <input type="hidden" id="repMarcaManual" value="">';
+    html += '    <input type="hidden" id="repModelo" value="">';
     html += '  </div>';
     html += '</div>';
 
-    // Trabajos / conceptos
     html += '<div class="rep-block">';
     html += '  <h4 class="rep-block__title"><i class="fa-solid fa-screwdriver-wrench"></i> Trabajos y servicios</h4>';
-    html += '  <p class="rep-block__hint">Marca lo que aplique, ajusta la cantidad y, si quieres, indica marca/modelo específico en el ítem.</p>';
-    html += '  <div class="rep-problems" id="repProblems">';
+    html += '  <p class="rep-block__hint">Busca o filtra los servicios; la marca y el modelo se asignan en el detalle.</p>';
+    html += '  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">';
+    html += '    <input type="search" id="repSearch" class="tool-input" placeholder="Buscar servicio o falla (ej: pantalla, tinta, Windows, VLAN)..." style="flex:1;min-width:220px;">';
+    html += '    <button type="button" class="rep-pill" id="repSoloMarcadosBtn" data-solo-marcados="0"><i class="fa-solid fa-check-double"></i> Solo marcados</button>';
+    html += '    <button type="button" class="rep-pill" id="repLimpiarFiltroBtn"><i class="fa-solid fa-rotate-left"></i> Limpiar</button>';
+    html += '  </div>';
+    html += '<div class="rep-problems" id="repProblems">';
     cfg.problemas.forEach(function (p) {
       html += '<div class="rep-problem" data-cat="' + p.cat + '" data-problema="' + p.id + '" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">';
       html += '  <label style="display:flex;align-items:center;gap:8px;flex:1;min-width:190px;cursor:pointer;">';
       html += '    <input type="checkbox" value="' + p.id + '" data-precio="' + p.precio + '">';
       html += '    <span class="rep-problem__name">' + p.label + '</span>';
+      html += '    <span class="acc-qty" data-prob-badge="' + p.id + '" style="display:none;margin-left:6px;">x1</span>';
       html += '  </label>';
       html += '  <div style="display:inline-flex;align-items:center;gap:4px;">';
       html += '    <button type="button" class="acc-btn" data-prob-minus="' + p.id + '" style="width:30px;height:30px;font-size:1rem;">−</button>';
@@ -2189,6 +2188,14 @@ const QuoteWizard = {
 
       input.addEventListener('change', function () {
         label.classList.toggle('checked', input.checked);
+        const pid = input.value;
+        const qtyInp = label.querySelector('[data-prob-qty="' + pid + '"]');
+        const qty = Math.max(1, parseInt(qtyInp && qtyInp.value, 10) || 1);
+        const badgeEl = label.querySelector('[data-prob-badge="' + pid + '"]');
+        if (badgeEl) {
+          badgeEl.textContent = 'x' + qty;
+          badgeEl.style.display = input.checked ? 'inline-flex' : 'none';
+        }
         self.reparacion.problemas = Array.from(document.querySelectorAll('.rep-problem input:checked'))
           .map(function (i) { return i.value; });
         self.updateRepTotal();
@@ -2201,6 +2208,36 @@ const QuoteWizard = {
       });
     });
 
+    const searchEl = document.getElementById('repSearch');
+    if (searchEl) {
+      searchEl.addEventListener('input', function () {
+        self.filterProblemsByEquipo(self.reparacion ? self.reparacion.equipo : 'all');
+      });
+    }
+    const soloBtn = document.getElementById('repSoloMarcadosBtn');
+    if (soloBtn) {
+      soloBtn.addEventListener('click', function () {
+        const next = soloBtn.dataset.soloMarcados === '1' ? '0' : '1';
+        soloBtn.dataset.soloMarcados = next;
+        soloBtn.classList.toggle('active', next === '1');
+        self.filterProblemsByEquipo(self.reparacion ? self.reparacion.equipo : 'all');
+      });
+    }
+    const limpiarBtn = document.getElementById('repLimpiarFiltroBtn');
+    if (limpiarBtn) {
+      limpiarBtn.addEventListener('click', function () {
+        if (searchEl) searchEl.value = '';
+        if (soloBtn) {
+          soloBtn.dataset.soloMarcados = '0';
+          soloBtn.classList.remove('active');
+        }
+        document.querySelectorAll('.rep-pill[data-equipo]').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.equipo === 'all');
+        });
+        if (self.reparacion) self.reparacion.equipo = 'all';
+        self.filterProblemsByEquipo('all');
+      });
+    }
     const descEl = document.getElementById('repDesc');
     if (descEl) descEl.addEventListener('input', function (e) { self.reparacion.descripcion = e.target.value; });
 
@@ -2235,15 +2272,25 @@ const QuoteWizard = {
       opt.textContent = m;
       select.appendChild(opt);
     });
-    wrap.style.display = 'block';
+    wrap.style.display = 'none';
   },
 
   filterProblemsByEquipo(equipo) {
+    const q = ((document.getElementById('repSearch') || {}).value || '').trim().toLowerCase();
+    const soloMarcados = ((document.getElementById('repSoloMarcadosBtn') || {}).dataset || {}).soloMarcados === '1';
+
     document.querySelectorAll('.rep-problem').forEach(function (item) {
       const cat = item.dataset.cat;
-      const match = (!equipo || equipo === 'all' || equipo === 'otro' || cat === equipo);
-      item.style.display = 'flex';
-      item.classList.toggle('rep-problem--match', match && equipo !== 'all');
+      const chk = item.querySelector('input[type="checkbox"]');
+      const checked = !!(chk && chk.checked);
+      const text = (item.textContent || '').toLowerCase();
+
+      const matchEq = (!equipo || equipo === 'all' || equipo === 'otro' || cat === equipo);
+      const matchTxt = (!q || text.indexOf(q) !== -1);
+      const matchChk = (!soloMarcados || checked);
+
+      item.style.display = (matchEq && matchTxt && matchChk) ? 'flex' : 'none';
+      item.classList.toggle('rep-problem--match', matchEq && equipo !== 'all');
     });
   },
 
@@ -2630,10 +2677,11 @@ const QuoteWizard = {
         });
       });
 
+      const subtotalItems = total;
       const extrasDopFijos = {
         docs: 1500,
         certificate: 500,
-        onsite: 1000, // ajusta aquí el monto real en RD$ para visita presencial
+        onsite: 1000,
         training: 2500
       };
       let extrasTotal = 0;
@@ -2644,27 +2692,28 @@ const QuoteWizard = {
         if (ex.percentage) {
           urgentPct = ex.percentage;
         } else {
-          const exDop = extrasDopFijos[key] !== undefined
+          const exDop = Object.prototype.hasOwnProperty.call(extrasDopFijos, key)
             ? extrasDopFijos[key]
-            : Math.round((ex.price || 0) * self.RATE_DOP);
+            : (ex.price || 0);
           extrasTotal += exDop;
-          lines.push({ label: ex.label, sub: 'Adicional', value: exDop });
+          lines.push({ label: ex.label, sub: 'Adicional único (DOP)', value: exDop });
         }
       });
-      total += extrasTotal;
 
       const tramo = self.garantiaTramos.find(function (t) { return t.dias === self.garantiaSeleccionada; });
+      let gAmount = 0;
       if (tramo && tramo.pct > 0) {
-        const gAmount = Math.round(total * tramo.pct);
+        gAmount = Math.round(subtotalItems * tramo.pct);
         lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%', value: gAmount });
-        total += gAmount;
       }
 
+      let urgAmount = 0;
       if (urgentPct > 0) {
-        const urgAmount = Math.round(total * urgentPct);
+        urgAmount = Math.round(subtotalItems * urgentPct);
         lines.push({ label: 'Entrega urgente', sub: '+' + (urgentPct * 100) + '%', value: urgAmount });
-        total += urgAmount;
       }
+
+      total = subtotalItems + extrasTotal + gAmount + urgAmount;
 
       return { lines: lines, total: total };
     }
@@ -2675,10 +2724,11 @@ const QuoteWizard = {
       const lines = calc.lines;
       let total = calc.total;
 
+      const baseRep = calc.total || 0;
       const extrasDopFijos = {
         docs: 1500,
         certificate: 500,
-        onsite: 1000, // ajusta aquí el monto real en RD$ para visita presencial
+        onsite: 1000,
         training: 2500
       };
       let extrasTotal = 0;
@@ -2689,27 +2739,28 @@ const QuoteWizard = {
         if (ex.percentage) {
           urgentPct = ex.percentage;
         } else {
-          const exDop = extrasDopFijos[key] !== undefined
+          const exDop = Object.prototype.hasOwnProperty.call(extrasDopFijos, key)
             ? extrasDopFijos[key]
-            : Math.round((ex.price || 0) * self.RATE_DOP);
+            : (ex.price || 0);
           extrasTotal += exDop;
-          lines.push({ label: ex.label, sub: 'Adicional', value: exDop });
+          lines.push({ label: ex.label, sub: 'Adicional único (DOP)', value: exDop });
         }
       });
-      total += extrasTotal;
 
       const tramo = self.garantiaTramos.find(function (t) { return t.dias === self.garantiaSeleccionada; });
+      let gAmount = 0;
       if (tramo && tramo.pct > 0) {
-        const gAmount = Math.round(total * tramo.pct);
+        gAmount = Math.round(baseRep * tramo.pct);
         lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%', value: gAmount });
-        total += gAmount;
       }
 
+      let urgAmount = 0;
       if (urgentPct > 0) {
-        const urgAmount = Math.round(total * urgentPct);
+        urgAmount = Math.round(baseRep * urgentPct);
         lines.push({ label: 'Entrega urgente', sub: '+' + (urgentPct * 100) + '%', value: urgAmount });
-        total += urgAmount;
       }
+
+      total = baseRep + extrasTotal + gAmount + urgAmount;
       return { lines: lines, total: total };
     }
 
@@ -2738,11 +2789,10 @@ const QuoteWizard = {
       });
     });
 
-    // Extras fijos en DOP (cobro único por servicio/cotización, nunca por producto)
     const extrasDopFijos = {
       docs: 1500,
       certificate: 500,
-      onsite: 1000, // 👈 cambia aquí el valor único en RD$ de visita presencial (ej: 1000 o 1500)
+      onsite: (self.extrasDef.onsite && self.extrasDef.onsite.price) || 100,
       training: 2500
     };
 
@@ -2754,28 +2804,26 @@ const QuoteWizard = {
       if (ex.percentage) {
         urgentPct = ex.percentage;
       } else {
-        const exDop = extrasDopFijos[key] !== undefined
-          ? extrasDopFijos[key]
-          : Math.round((ex.price || 0) * _rateN);
+        const exDop = extrasDopFijos[key] !== undefined ? extrasDopFijos[key] : (ex.price || 0);
         extrasTotalDOP += exDop;
         lines.push({ label: ex.label, sub: 'Adicional único (DOP)', value: exDop });
       }
     });
 
-    let totalDOP = subtotalDOP + extrasTotalDOP;
-
-    const tramo = this.garantiaTramos.find(function (t) { return t.dias === self.garantiaSeleccionada; });
+    const tramo = this.garantiaTramos.find(function (t) { return t.dias === this.garantiaSeleccionada; });
+    let gAmountDOP = 0;
     if (tramo && tramo.pct > 0) {
-      const gAmountDOP = Math.round(totalDOP * tramo.pct);
+      gAmountDOP = Math.round(subtotalDOP * tramo.pct);
       lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%', value: gAmountDOP });
-      totalDOP += gAmountDOP;
     }
 
+    let urgAmountDOP = 0;
     if (urgentPct > 0) {
-      const urgAmountDOP = Math.round(totalDOP * urgentPct);
+      urgAmountDOP = Math.round(subtotalDOP * urgentPct);
       lines.push({ label: 'Entrega urgente', sub: '+' + (urgentPct * 100) + '%', value: urgAmountDOP });
-      totalDOP += urgAmountDOP;
     }
+
+    const totalDOP = subtotalDOP + extrasTotalDOP + gAmountDOP + urgAmountDOP;
 
     return { lines: lines, total: totalDOP, moneda: 'DOP' };
   },
@@ -2809,6 +2857,12 @@ const QuoteWizard = {
       row.classList.add('checked');
     }
     if (subEl) subEl.textContent = 'RD$' + (precio * qty).toLocaleString('es-DO');
+    const badgeEl = row.querySelector('[data-prob-badge="' + problemaId + '"]');
+    if (badgeEl) {
+      const isChecked = !!(chk && chk.checked);
+      badgeEl.textContent = 'x' + qty;
+      badgeEl.style.display = isChecked ? 'inline-flex' : 'none';
+    }
 
     if (this.reparacion) {
       this.reparacion.problemas = Array.from(document.querySelectorAll('.rep-problem input[type="checkbox"]:checked'))
@@ -2837,20 +2891,45 @@ const QuoteWizard = {
         itemsHtml += '    <button type="button" class="pwd-btn pwd-btn--ghost" data-copy-general="' + item.id + '" style="padding:5px 10px;font-size:0.7rem;flex:0 0 auto;">Usar equipo general</button>';
         itemsHtml += '  </div>';
 
+        const marcasPorServicio = {
+          'instalacion-office': ['Microsoft 365 / Office', 'HP', 'Dell', 'Lenovo', 'ASUS', 'Acer', 'Apple', 'MSI', 'Toshiba', 'Samsung', 'Huawei'],
+          'os-reinstall': ['HP', 'Dell', 'Lenovo', 'ASUS', 'Acer', 'Apple', 'MSI', 'Toshiba', 'Samsung', 'Gateway', 'Chuwi'],
+          'respaldo-datos': ['Western Digital', 'Seagate', 'Kingston', 'SanDisk', 'Crucial', 'ADATA', 'Samsung SSD', 'Toshiba'],
+          'cambio-bateria': ['HP', 'Dell', 'Lenovo', 'ASUS', 'Acer', 'Apple', 'MSI', 'Toshiba', 'Samsung'],
+          'reparacion-bisagra': ['HP', 'Dell', 'Lenovo', 'ASUS', 'Acer', 'MSI', 'Toshiba', 'Lenovo ThinkPad', 'Dell Latitude'],
+          'ciss-setup': ['Epson EcoTank', 'Canon MegaTank', 'HP Smart Tank', 'Brother Tank'],
+          'laserjet-setup': ['HP LaserJet Pro', 'HP Color LaserJet', 'HP LaserJet Tank', 'Brother HL / MFC', 'Canon imageCLASS', 'Epson EcoTank', 'Epson WorkForce', 'Ricoh', 'Lexmark', 'Xerox', 'Kyocera'],
+          'tv-32-base': ['Samsung', 'LG', 'Sony', 'TCL', 'Hisense', 'Roku', 'RCA', 'Panasonic', 'Philips', 'Vizio', 'Insignia', 'Aiwa'],
+          'abanico-pared': ['Sanyo', 'Lasko', 'Frigidaire', 'Honeywell', 'Samurai', 'Oster', 'RCA', 'General Electric', 'KDK', 'IMUSA', 'Black+Decker', 'NK'],
+          'abanico-techo': ['Sanyo', 'Hunter', 'Hampton Bay', 'Harbor Breeze', 'Westinghouse', 'Lasko', 'RCA', 'Fanimation', 'Monte Carlo', 'Kichler'],
+          'abanico-pedestal': ['Sanyo', 'Lasko', 'Frigidaire', 'Honeywell', 'Samurai', 'Oster', 'RCA', 'IMUSA', 'Black+Decker', 'NK']
+        };
+        const cfgProb = ((window.SOPORTE_CONFIG || {}).problemas || []).find(function (p) { return p.id === item.id; });
+        const catKey = (cfgProb && cfgProb.cat) || rep.equipo || 'otro';
+        const fallbackMarcas = ((window.SOPORTE_CONFIG || {}).marcas || {})[catKey] || ['HP', 'Dell', 'Lenovo', 'Epson', 'Samsung', 'LG'];
+        const listaMarcas = marcasPorServicio[item.id] || fallbackMarcas;
         for (let i = 0; i < item.qty; i++) {
           const prev = prevList[i] || {};
           const mVal = (prev.marca || '').replace(/"/g, '&quot;');
           const modVal = (prev.modelo || '').replace(/"/g, '&quot;');
-          itemsHtml += '  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">';
-          itemsHtml += '    <input type="text" class="tool-input" data-unit-marca="' + i + '" placeholder="Unidad #' + (i + 1) + ' · Marca" value="' + mVal + '" style="padding:8px 10px;font-size:0.84rem;">';
-          itemsHtml += '    <input type="text" class="tool-input" data-unit-modelo="' + i + '" placeholder="Unidad #' + (i + 1) + ' · Modelo" value="' + modVal + '" style="padding:8px 10px;font-size:0.84rem;">';
+          const detVal = (prev.detalle || '').replace(/"/g, '&quot;');
+          let opts = '<option value="">Selecciona marca...</option>';
+          listaMarcas.forEach(function (mk) {
+            const sel = (mk.toLowerCase() === (prev.marca || '').toLowerCase()) ? ' selected' : '';
+            opts += '<option value="' + mk + '"' + sel + '>' + mk + '</option>';
+          });
+          itemsHtml += '  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:10px;padding:12px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.07);">';
+          itemsHtml += '    <select class="tool-input" data-unit-marca-sel="' + i + '" style="padding:10px 12px;font-size:0.88rem;">' + opts + '</select>';
+          itemsHtml += '    <input type="text" class="tool-input" data-unit-marca="' + i + '" placeholder="Marca manual (si no está)" value="' + mVal + '" style="padding:10px 12px;font-size:0.88rem;">';
+          itemsHtml += '    <input type="text" class="tool-input" data-unit-modelo="' + i + '" placeholder="Modelo / serie" value="' + modVal + '" style="padding:10px 12px;font-size:0.88rem;">';
+          itemsHtml += '    <input type="text" class="tool-input" data-unit-detalle="' + i + '" placeholder="Detalle (ej: 43 pulg., pared, Win 11)" value="' + detVal + '" style="padding:10px 12px;font-size:0.88rem;">';
           itemsHtml += '  </div>';
         }
         itemsHtml += '</div>';
       });
 
       overlay.innerHTML =
-        '<div class="pwd-modal" role="dialog" aria-modal="true" style="max-width:600px;max-height:85vh;overflow:auto;">' +
+        '<div class="pwd-modal" role="dialog" aria-modal="true" style="width:96vw !important;max-width:1320px !important;min-height:86vh !important;max-height:93vh !important;overflow:auto;padding:28px 32px;border-radius:16px;">' +
         '  <h3 class="pwd-modal__title">MARCA Y MODELO POR SERVICIO</h3>' +
         '  <p class="pwd-modal__desc">Especifica en qué equipo se aplica cada trabajo seleccionado.</p>' +
         '  <div id="repModalItems">' + itemsHtml + '</div>' +
@@ -2892,14 +2971,19 @@ const QuoteWizard = {
 
         boxes.forEach(function (box) {
           const pid = box.getAttribute('data-modal-prob');
+          const selects = Array.from(box.querySelectorAll('[data-unit-marca-sel]'));
           const marcas = Array.from(box.querySelectorAll('[data-unit-marca]'));
           const modelos = Array.from(box.querySelectorAll('[data-unit-modelo]'));
           const lista = [];
+          const detalles = Array.from(box.querySelectorAll('[data-unit-detalle]'));
           for (let i = 0; i < marcas.length; i++) {
-            const m = marcas[i].value.trim();
+            const manual = marcas[i].value.trim();
+            const selVal = selects[i] ? selects[i].value.trim() : '';
+            const m = manual || (selVal && selVal !== 'Otra' ? selVal : '');
             const mod = modelos[i] ? modelos[i].value.trim() : '';
-            if (!m && !mod) faltan = true;
-            lista.push({ marca: m, modelo: mod });
+            const det = detalles[i] ? detalles[i].value.trim() : '';
+            if (!m && !mod && !det) faltan = true;
+            lista.push({ marca: m, modelo: mod, detalle: det });
           }
           nuevoMapa[pid] = lista;
         });
@@ -2943,7 +3027,8 @@ const QuoteWizard = {
       const units = Array.isArray(mapa[problema.id]) ? mapa[problema.id] : [];
       const unitsTxt = units
         .map(function (u, idx) {
-          const txt = [u.marca, u.modelo].filter(Boolean).join(' ').trim();
+          const base = [u.marca, u.modelo].filter(Boolean).join(' ').trim();
+          const txt = u.detalle ? (base ? base + ' (' + u.detalle + ')' : u.detalle) : base;
           return txt ? ('#' + (idx + 1) + ': ' + txt) : '';
         })
         .filter(Boolean)
@@ -3029,7 +3114,7 @@ const QuoteWizard = {
 
     html += '<div class="quote-summary__totals">';
     html += '  <div class="quote-summary__totals-label">TOTAL ESTIMADO</div>';
-    html += '  <div class="quote-summary__total-usd">RD$' + dop.toLocaleString('es-DO') + '</div>';
+    html += '  <div class="quote-summary__total-dop quote-summary__total-dop--main">RD$' + dop.toLocaleString('es-DO') + '</div>';
     html += '  <div class="quote-summary__total-dop">Pesos dominicanos (DOP)</div>';
     html += '</div>';
 
@@ -3164,7 +3249,7 @@ const QuoteWizard = {
       servicioLabel: cfgServ.label || '',
       lines: lines,
       total: total,
-      moneda: (isReparacion || isAccesorios) ? 'DOP' : 'USD',
+      moneda: 'DOP',
       rate: this.RATE_DOP,
       codigoVCpadre: codigoVCpadre
     };
@@ -3479,7 +3564,7 @@ const QuoteWizard = {
     }
     this.registrarDocumento();
     const txt = this.buildPlainText();
-    const wa = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || '10000000000';
+    const wa = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || '18296559913';
     const url = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(txt);
     window.open(url, '_blank', 'noopener');
     if (typeof Toast !== 'undefined') Toast.show('Abriendo WhatsApp…', 'success', 1800);
@@ -3530,7 +3615,7 @@ const QuoteWizard = {
     const tipo = rep ? (rep.tipoDoc === 'factura' ? 'Factura' : 'Cotización') : (doc.tipoDoc === 'factura' ? 'Factura' : 'Cotización');
 
     const msg = `Hola Julio C. Durán Casado, acabo de generar la ${tipo} *${num}* (VC: ${vc}) a nombre de *${cliente}*. Necesito que la misma sea firmada y sellada por el encargado. ¡Gracias!`;
-    const wa = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || '10000000000';
+    const wa = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || '18296559913';
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`, '_blank');
     
     if (typeof Toast !== 'undefined') Toast.show('Abriendo WhatsApp…', 'success', 1800);

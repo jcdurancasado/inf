@@ -52,7 +52,7 @@
     banreservas: 'img/pagos/banreservas.webp',
     bhd: 'img/pagos/bhd.webp',
     popular: 'img/pagos/popular.webp',
-    apap: 'img/pagos/asopopular.webp',
+    apap: 'img/pagos/apap.webp',
     bankingcircle: 'img/pagos/bankingcircle.webp',
     qik: 'img/pagos/qik.webp',
     paypal: 'img/pagos/paypal.webp',

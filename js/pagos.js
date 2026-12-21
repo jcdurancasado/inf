@@ -6,7 +6,7 @@
 
 (function () {
   const API = 'https://jcdcapi.vercel.app';
-  const WA_PHONE = '18296559913'; // WhatsApp de Julio C. Durán Casado
+  const WA_USER = 'jcdurancasado';
   const STORAGE_KEY = 'jcdc_pagos';
   const OTP_TTL = 1200; // 20 min
 
@@ -52,7 +52,7 @@
     banreservas: 'img/pagos/banreservas.webp',
     bhd: 'img/pagos/bhd.webp',
     popular: 'img/pagos/popular.webp',
-    apap: 'img/pagos/apap.webp',
+    asopopular: 'img/pagos/asopopular.webp',
     bankingcircle: 'img/pagos/bankingcircle.webp',
     qik: 'img/pagos/qik.webp',
     paypal: 'img/pagos/paypal.webp',
@@ -64,10 +64,19 @@
 
   function getLogoBanco(t) {
     if (t && t.logo) {
-      return /^(https?:\/\/|img\/|\.\/)/i.test(t.logo) ? t.logo : 'img/pago/' + t.logo;
+      return /^(https?:\/\/|img\/|\.\/)/i.test(t.logo) ? t.logo : 'img/pagos/' + t.logo;
     }
-    const clave = String((t && (t.id || t.nombre)) || '').toLowerCase();
-    const match = Object.keys(LOGOS_BANCO).find((k) => clave.includes(k));
+    const clave = String((t && (t.id || t.nombre)) || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    if (clave.includes('asopopular') || clave.includes('asociacion popular')) {
+      return LOGOS_BANCO.asopopular;
+    }
+
+    const keys = Object.keys(LOGOS_BANCO).sort((a, b) => b.length - a.length);
+    const match = keys.find((k) => clave.includes(k));
     return match ? LOGOS_BANCO[match] : '';
   }
   // ============================================
@@ -114,7 +123,7 @@
     });
 
     els.content.innerHTML = html;
-    if (els.acciones) els.acciones.hidden = false;
+    if (els.acciones) els.acciones.hidden = !esAdmin;
     if (typeof Reveal !== 'undefined' && Reveal.init) Reveal.init();
   }
 
@@ -167,15 +176,15 @@
         <p class="pwd-modal__error" id="pagosOtpError"></p>
         <div id="pagosOtpTimer" style="display:none; font-family: 'Share Tech Mono', monospace; font-size: 0.85rem; color: #00f0ff; text-align: center; margin-bottom: 12px; letter-spacing: 0.1em;"></div>
         <div style="display: flex; flex-direction: column; gap: 8px;">
-          <button type="button" class="pwd-btn" id="pagosOtpSolicitar" style="background: linear-gradient(135deg, rgba(0,240,255,0.15), rgba(0,255,136,0.1)); border-color: #00f0ff; color: #00f0ff; width: 100%;">
-            <i class="fa-solid fa-paper-plane"></i> Solicitar código
-          </button>
           <div style="display: flex; gap: 10px;">
             <button type="button" class="pwd-btn pwd-btn--ghost" id="pagosOtpCancel" style="flex: 1;">Cancelar</button>
             <button type="button" class="pwd-btn pwd-btn--primary" id="pagosOtpOk" style="flex: 1;">
               <i class="fa-solid fa-unlock"></i> Aceptar
             </button>
           </div>
+          <button type="button" class="pwd-btn" id="pagosOtpSolicitar" style="background: linear-gradient(135deg, rgba(0,240,255,0.15), rgba(0,255,136,0.1)); border-color: #00f0ff; color: #00f0ff; width: 100%;">
+            <i class="fa-solid fa-paper-plane"></i> Solicitar código
+          </button>
         </div>
         <button type="button" class="pwd-modal__close" id="pagosOtpClose" aria-label="Cerrar">×</button>
       </div>
@@ -274,7 +283,7 @@
       const waMsg = encodeURIComponent(
         'Hola Julio C. Durán Casado, ' + saludo + '. Estoy intentando acceder a la página de pagos y el sistema me solicita un código de acceso temporal. ¿Podrías facilitármelo, por favor? Muchas gracias.'
       );
-      window.open('https://wa.me/' + WA_PHONE + '?text=' + waMsg, '_blank', 'noopener');
+      window.open('https://wa.me/' + WA_USER + '?text=' + waMsg, '_blank', 'noopener');
 
       try {
         const r = await fetch(API + '/api/solicitar-codigo', {

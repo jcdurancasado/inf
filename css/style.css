@@ -13456,6 +13456,12 @@ body.jcdc-modal-open input {
   }
 }
 
+@media print {
+  #pagosAcciones {
+    display: none !important;
+  }
+}
+
 
 .pago-card__head {
   display: flex;
@@ -13465,9 +13471,9 @@ body.jcdc-modal-open input {
 }
 
 .pago-card__logo {
-  height: 44px;
+  height: 58px;
   width: auto;
-  max-width: 140px;
+  max-width: 170px;
   object-fit: contain;
   flex-shrink: 0;
   background: transparent;

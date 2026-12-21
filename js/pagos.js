@@ -48,6 +48,28 @@
     } catch (e) { return null; }
   }
 
+  const LOGOS_BANCO = {
+    banreservas: 'img/pagos/banreservas.webp',
+    bhd: 'img/pagos/bhd.webp',
+    popular: 'img/pagos/popular.webp',
+    apap: 'img/pagos/asopopular.webp',
+    bankingcircle: 'img/pagos/bankingcircle.webp',
+    qik: 'img/pagos/qik.webp',
+    paypal: 'img/pagos/paypal.webp',
+    leadbank: 'img/pagos/leadbank.webp',
+    payoneer: 'img/pagos/payoneer.webp',
+    airtm: 'img/pagos/airtm.webp',
+    mio: 'img/pagos/mio.webp'
+  };
+
+  function getLogoBanco(t) {
+    if (t && t.logo) {
+      return /^(https?:\/\/|img\/|\.\/)/i.test(t.logo) ? t.logo : 'img/pago/' + t.logo;
+    }
+    const clave = String((t && (t.id || t.nombre)) || '').toLowerCase();
+    const match = Object.keys(LOGOS_BANCO).find((k) => clave.includes(k));
+    return match ? LOGOS_BANCO[match] : '';
+  }
   // ============================================
   // Render
   // ============================================
@@ -59,9 +81,13 @@
       html += '  <h2 class="pagos-bloque__titulo"><i class="fa-solid fa-money-bill-transfer"></i> ' + bloque.titulo + '</h2>';
       html += '  <div class="pagos-grid">';
       (bloque.tarjetas || []).forEach(function (t) {
+        const logoSrc = getLogoBanco(t);
         html += '<article class="pago-card" data-pay="' + t.id + '">';
         html += '  <div class="pago-card__head">';
         html += '    <span class="pago-card__nombre">' + t.nombre + '</span>';
+        if (logoSrc) {
+          html += '    <img src="' + logoSrc + '" alt="' + t.nombre + '" class="pago-card__logo" loading="lazy" onerror="this.remove()" />';
+        }
         html += '  </div>';
         html += '  <div class="pago-card__datos">';
         html += '    <div class="pago-card__row"><span>Titular</span><strong>' + (t.titular || data.titular) + '</strong></div>';

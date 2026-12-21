@@ -13457,3 +13457,20 @@ body.jcdc-modal-open input {
 }
 
 
+.pago-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pago-card__logo {
+  height: 44px;
+  width: auto;
+  max-width: 140px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: transparent;
+  padding: 0;
+  border-radius: 6px;
+}

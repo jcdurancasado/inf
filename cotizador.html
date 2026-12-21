@@ -186,7 +186,13 @@
               <p class="quote-panel__help">Elige el área principal de tu proyecto.</p>
             </div>
 
-            <div class="quote-services-filters" id="quoteServicesFilters" role="tablist" aria-label="Filtrar por categoría"></div>
+            <div class="quote-services-filters" id="quoteServicesFilters" role="tablist" aria-label="Filtrar por categoría" style="margin-top: 24px; margin-bottom: 38px;"></div>
+                        <div class="svc-search-wrap">
+              <i class="fa-solid fa-magnifying-glass svc-search-wrap__icon" aria-hidden="true"></i>
+              <input type="search" id="quoteServiceSearch" class="svc-search-wrap__input" placeholder="Buscar servicio (ej: CCTV, Cisco, web, impresora)..." autocomplete="off" />
+              <span class="svc-search-wrap__count" id="quoteServiceCount"></span>
+            </div>
+
 
             <div class="quote-options quote-options--services" id="quoteServicesHost">
               <label class="quote-option" data-service="reparacion">
@@ -290,13 +296,13 @@
                   <span id="quoteDownloadText">DESCARGAR COTIZACIÓN</span>
                   <i class="fa-solid fa-file-pdf"></i>
                 </button>
-                <button type="button" class="cyber-btn cyber-btn--secondary cyber-btn--large" id="quoteRequestSigned" style="border-color: var(--neon-green); color: var(--neon-green);">
-                  <span>SOLICITAR FIRMADA (EMAIL)</span>
-                  <i class="fa-solid fa-envelope"></i>
-                </button>
                 <button type="button" class="cyber-btn cyber-btn--primary cyber-btn--large" id="quoteRequestSignedWA" style="background: linear-gradient(135deg, rgba(37, 211, 102, 0.15), rgba(0, 255, 136, 0.1)); border-color: #25d366; color: #25d366;">
                   <span>SOLICITAR FIRMADA (WHATSAPP)</span>
                   <i class="fa-brands fa-whatsapp"></i>
+                </button>
+                <button type="button" class="cyber-btn cyber-btn--secondary cyber-btn--large" id="quoteRequestSigned" style="border-color: var(--neon-green); color: var(--neon-green);">
+                  <span>SOLICITAR FIRMADA (EMAIL)</span>
+                  <i class="fa-solid fa-envelope"></i>
                 </button>
                 <button type="button" class="cyber-btn cyber-btn--secondary cyber-btn--large" id="quoteRestart">
                   <span>NUEVA COTIZACIÓN</span>

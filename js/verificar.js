@@ -634,7 +634,9 @@
           fechaEmision: snapshot.fechaEmision || fechaHoy,
           garantia: snapshot.garantia || 0,
           cliente: snapshot.cliente || {},
-          equipo: snapshot.equipo || '', marca: snapshot.marca || '', modelo: snapshot.modelo || '',
+          equipo: (snapshot.equipo && snapshot.equipo !== 'all') ? snapshot.equipo : (snapshot.servicioLabel || (snapshot.servicioId === 'reparacion' ? 'Reparación Técnica' : '')),
+          servicioLabel: snapshot.servicioLabel || '',
+          marca: snapshot.marca || '', modelo: snapshot.modelo || '',
           descripcion: snapshot.descripcion || '', lines: snapshot.lines || [],
           totalUSD: snapshot.totalUSD, totalDOP: snapshot.totalDOP, rate: snapshot.rate
         }
@@ -739,11 +741,20 @@
     }
 
     var equipoBlock = '';
-    if (s.equipo) {
-      var eq = (window.SOPORTE_CONFIG.equipos || []).find(function (e) { return e.id === s.equipo; });
-      var eqLabel = eq ? eq.label : s.equipo;
+    var rawEquipo = (s.equipo && s.equipo !== 'all') ? s.equipo : '';
+    var servLabelDoc = s.servicioLabel || (record.equipo && record.equipo !== '—' && record.equipo !== '-' ? record.equipo : '') || (s.servicioId === 'reparacion' ? 'Reparación Técnica' : '');
+    if (rawEquipo || servLabelDoc) {
+      var eqList = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.equipos) || [];
+      var eq = eqList.find(function (e) { return e.id === rawEquipo; });
+      var eqLabel = eq ? eq.label : rawEquipo;
+      var textoEquipo = '';
+      if (servLabelDoc && eqLabel && servLabelDoc.toLowerCase() !== eqLabel.toLowerCase()) {
+        textoEquipo = servLabelDoc + ' · ' + eqLabel;
+      } else {
+        textoEquipo = eqLabel || servLabelDoc;
+      }
       equipoBlock = '<div class="info-block"><div class="info-block__title">EQUIPO / SERVICIO</div><div class="info-block__grid">' +
-        '<div class="ii ii--full"><span>Equipo</span><strong>' + eqLabel + (s.marca ? ' · ' + s.marca : '') + (s.modelo ? ' ' + s.modelo : '') + '</strong></div>' +
+        '<div class="ii ii--full"><span>Servicio / Equipo</span><strong>' + textoEquipo + (s.marca ? ' · ' + s.marca : '') + (s.modelo ? ' ' + s.modelo : '') + '</strong></div>' +
         '</div></div>';
     }
 

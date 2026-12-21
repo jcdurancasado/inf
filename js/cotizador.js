@@ -22,6 +22,7 @@ const QuoteWizard = {
 
   // Estado nuevo: garantía y validez para TODOS los servicios
   garantiaSeleccionada: 0,
+  garantiaElegida: false,
   diasValidez: 15,
   cantidadTargeticas: 12,
 
@@ -207,22 +208,72 @@ const QuoteWizard = {
       });
       filtersHost.innerHTML = chipsHtml;
 
+            const searchInput = document.getElementById('quoteServiceSearch');
+      const countEl = document.getElementById('quoteServiceCount');
+      let activeFilter = 'all';
+
+      function aplicarFiltroYBusqueda() {
+        const q = ((searchInput && searchInput.value) || '').trim().toLowerCase();
+        let visibles = 0;
+
+        host.querySelectorAll('.svc-card[data-service]').forEach(function (card) {
+          const cat = card.dataset.category || 'otros';
+          const texto = (card.textContent || '').toLowerCase();
+          const matchCat = (activeFilter === 'all') || (cat === activeFilter);
+          const matchTxt = !q || texto.indexOf(q) !== -1;
+          const show = matchCat && matchTxt;
+          card.dataset.hidden = show ? 'false' : 'true';
+          if (show) visibles++;
+
+          if (!show && card.classList.contains('checked')) {
+            card.classList.remove('checked');
+            const inp = card.querySelector('input');
+            if (inp) inp.checked = false;
+            if (self.service === card.dataset.service) {
+              self.service = null;
+              self.values = {};
+              self._aplicarFiltrosExtras(null);
+              self.updateNextBtn();
+            }
+          }
+        });
+
+        let emptyEl = host.querySelector('.svc-empty-state');
+        if (visibles === 0) {
+          if (!emptyEl) {
+            emptyEl = document.createElement('div');
+            emptyEl.className = 'svc-empty-state';
+            emptyEl.textContent = 'No hay servicios que coincidan con tu búsqueda.';
+            host.appendChild(emptyEl);
+          }
+        } else if (emptyEl) {
+          emptyEl.remove();
+        }
+
+        if (countEl) {
+          countEl.textContent = visibles + (visibles === 1 ? ' servicio' : ' servicios');
+        }
+      }
+
       filtersHost.querySelectorAll('.quote-services-filters__chip').forEach(function (chip) {
         chip.addEventListener('click', function () {
           filtersHost.querySelectorAll('.quote-services-filters__chip').forEach(function (c) {
             c.classList.remove('active');
           });
           chip.classList.add('active');
-          const filter = chip.dataset.filter || 'all';
-
-          host.querySelectorAll('.svc-card[data-service]').forEach(function (card) {
-            const cat = card.dataset.category || 'otros';
-            const show = (filter === 'all') || (cat === filter);
-            card.dataset.hidden = show ? 'false' : 'true';
-          });
+          activeFilter = chip.dataset.filter || 'all';
+          aplicarFiltroYBusqueda();
         });
       });
+
+      if (searchInput && !searchInput._jcdcBound) {
+        searchInput._jcdcBound = true;
+        searchInput.addEventListener('input', aplicarFiltroYBusqueda);
+      }
+
+      setTimeout(aplicarFiltroYBusqueda, 0);
     }
+
 
     let html = '';
     // ✅ Ordenar servicios por campo "order" (fallback: 999 al final)
@@ -246,12 +297,27 @@ const QuoteWizard = {
     host.innerHTML = html;
     host.className = 'svc-cards-grid'; // ✅ Forzamos al contenedor a ser la cuadrícula
 
-    host.querySelectorAll('[data-service]').forEach(function (opt) {
-      opt.addEventListener('click', async function () {
+        host.querySelectorAll('[data-service]').forEach(function (opt) {
+      opt.addEventListener('click', async function (e) {
+        e.preventDefault();
         const servicioId = opt.dataset.service;
-        self.cotizacionUnlocked = true;
+        const yaSeleccionado = (self.service === servicioId) && opt.classList.contains('checked');
 
-        host.querySelectorAll('[data-service]').forEach(function (o) { o.classList.remove('checked'); });
+        host.querySelectorAll('[data-service]').forEach(function (o) {
+          o.classList.remove('checked');
+          const inp = o.querySelector('input');
+          if (inp) inp.checked = false;
+        });
+
+        if (yaSeleccionado) {
+          self.service = null;
+          self.values = {};
+          self._aplicarFiltrosExtras(null);
+          self.updateNextBtn();
+          return;
+        }
+
+        self.cotizacionUnlocked = true;
         opt.classList.add('checked');
         const input = opt.querySelector('input');
         if (input) input.checked = true;
@@ -261,6 +327,7 @@ const QuoteWizard = {
         self.updateNextBtn();
       });
     });
+
   },
 
   _aplicarFiltrosExtras(serviceId) {
@@ -270,9 +337,28 @@ const QuoteWizard = {
       const def = QuoteWizard.extrasDef[key];
       if (!def) return;
       const excl = def.excludes || [];
-      const hidden = excl.indexOf(serviceId) !== -1;
+      const hidden = (excl.indexOf(serviceId) !== -1) || (serviceId === 'accesorios' && key === 'training');
+
+      const nameEl = opt.querySelector('.quote-option__name');
+      if (nameEl) {
+        if (!nameEl.dataset.baseLabel) nameEl.dataset.baseLabel = nameEl.textContent.trim();
+        if (serviceId === 'accesorios') {
+          if (key === 'docs') nameEl.textContent = 'Ficha técnica y detalle de piezas';
+          else if (key === 'certificate') nameEl.textContent = 'Constancia escrita de garantía';
+          else if (key === 'onsite') nameEl.textContent = 'Entrega presencial / a domicilio';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (serviceId === 'reparacion') {
+          if (key === 'docs') nameEl.textContent = 'Informe técnico de diagnóstico y reparación';
+          else if (key === 'certificate') nameEl.textContent = 'Certificado de reparación y garantía';
+          else if (key === 'onsite') nameEl.textContent = 'Visita técnica presencial (cobro único)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else {
+          nameEl.textContent = nameEl.dataset.baseLabel;
+        }
+      }
 
       opt.style.display = hidden ? 'none' : '';
+
       if (hidden) {
         const input = opt.querySelector('input');
         if (input && input.checked) {
@@ -1073,6 +1159,7 @@ const QuoteWizard = {
     this.extras = {};
     this.reparacion = null;
     this.garantiaSeleccionada = 0;
+    this.garantiaElegida = false;
     this.diasValidez = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.documentos && window.SOPORTE_CONFIG.documentos.cotizacionValidezDias) || 15;
     this.documento = {
       tipoDoc: 'cotizacion',
@@ -1215,7 +1302,8 @@ const QuoteWizard = {
       this.els.next.disabled = false;
     }
     if (this.els.back) {
-      this.els.back.disabled = this.currentStep <= 1;
+      this.els.back.disabled = (this.currentStep <= 1 || this.currentStep === this.maxStep);
+      this.els.back.style.display = (this.currentStep === this.maxStep) ? 'none' : '';
     }
     if (this.currentStep === this.maxStep) {
       this.els.next.classList.add('hidden');
@@ -1256,15 +1344,69 @@ const QuoteWizard = {
       }
     }
 
-    if (this.currentStep === 2 && this.service === 'reparacion') {
-      const marcados = this._getProblemasMarcados();
-      if (!marcados.length) {
-        if (typeof Toast !== 'undefined') Toast.show('Marca al menos un trabajo o servicio', 'warning', 2200);
+    if (this.currentStep === 2) {
+      const esRep = (this.service === 'reparacion');
+      const nombreEl = document.getElementById(esRep ? 'repCliente' : 'genClienteNombre');
+      const telEl = document.getElementById(esRep ? 'repTelefono' : 'genClienteTelefono');
+      const emailEl = document.getElementById(esRep ? 'repEmail' : 'genClienteEmail');
+      const dirEl = document.getElementById(esRep ? 'repDireccion' : 'genClienteDireccion');
+
+      const nombre = ((nombreEl && nombreEl.value) || '').trim();
+      const telefono = ((telEl && telEl.value) || '').trim();
+      const email = ((emailEl && emailEl.value) || '').trim();
+      const direccion = ((dirEl && dirEl.value) || '').trim();
+      const telDigitos = telefono.replace(/\D/g, '');
+
+      if (nombre.length < 3) {
+        if (typeof Toast !== 'undefined') Toast.show('Ingresa el nombre completo del cliente', 'warning', 2400);
+        if (nombreEl) { nombreEl.focus(); nombreEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
         return;
       }
-      const okModal = await this.abrirModalDetalleReparacion(marcados);
-      if (!okModal) return;
+      if (telDigitos.length < 7 || telDigitos.length > 15) {
+        if (typeof Toast !== 'undefined') Toast.show('Ingresa un teléfono válido del cliente', 'warning', 2400);
+        if (telEl) { telEl.focus(); telEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        return;
+      }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        if (typeof Toast !== 'undefined') Toast.show('Ingresa un correo electrónico válido', 'warning', 2400);
+        if (emailEl) { emailEl.focus(); emailEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        return;
+      }
+      if (direccion.length < 5) {
+        if (typeof Toast !== 'undefined') Toast.show('Ingresa la dirección del cliente', 'warning', 2400);
+        if (dirEl) { dirEl.focus(); dirEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        return;
+      }
+
+      if (!this.garantiaElegida) {
+        if (typeof Toast !== 'undefined') Toast.show('Selecciona una opción de garantía (incluye "Sin garantía")', 'warning', 2600);
+        const garEl = document.querySelector('.rep-garantia__opts');
+        if (garEl) garEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+
+      if (esRep) {
+        const marcados = this._getProblemasMarcados();
+        if (!marcados.length) {
+          if (typeof Toast !== 'undefined') Toast.show('Marca al menos un trabajo o servicio', 'warning', 2200);
+          return;
+        }
+        const okModal = await this.abrirModalDetalleReparacion(marcados);
+        if (!okModal) return;
+      }
+
+            if (this.service === 'accesorios') {
+        const totalUnidades = Object.keys(this.accesorios || {}).reduce(function (sum, k) {
+          return sum + (parseInt(QuoteWizard.accesorios[k], 10) || 0);
+        }, 0);
+        if (totalUnidades <= 0) {
+          if (typeof Toast !== 'undefined') Toast.show('Selecciona al menos un producto o repuesto', 'warning', 2400);
+          return;
+        }
+      }
+
     }
+
 
     if (this.currentStep === 3) {
       const confirmado = await this._confirmarGeneracion();
@@ -1286,7 +1428,7 @@ const QuoteWizard = {
   },
 
   prev() {
-    if (this.currentStep <= 1) return;
+    if (this.currentStep <= 1 || this.currentStep === this.maxStep) return;
     this.currentStep--;
     this.renderStepIndicator();
     this.updateNextBtn();
@@ -1526,12 +1668,12 @@ const QuoteWizard = {
     html += '      <input type="text" id="genClienteNombre" class="tool-input" placeholder="Ej: Juan Pérez" value="' + (cli.nombre || '') + '"></div>';
     html += '    <div class="tool-field"><label for="genClienteCedula">Cédula / RNC</label>';
     html += '      <input type="text" id="genClienteCedula" class="tool-input" placeholder="000-0000000-0" value="' + (cli.cedula || '') + '"></div>';
-    html += '    <div class="tool-field"><label for="genClienteTelefono">Teléfono</label>';
+    html += '    <div class="tool-field"><label for="genClienteTelefono">Teléfono *</label>';
     html += '      <input type="tel" id="genClienteTelefono" class="tool-input" placeholder="000-000-0000" value="' + (cli.telefono || '') + '"></div>';
-    html += '    <div class="tool-field"><label for="genClienteEmail">Email</label>';
+    html += '    <div class="tool-field"><label for="genClienteEmail">Email *</label>';
     html += '      <input type="email" id="genClienteEmail" class="tool-input" placeholder="cliente@email.com" value="' + (cli.email || '') + '"></div>';
     html += '  </div>';
-    html += '  <div class="tool-field" style="margin-top:var(--space-sm);"><label for="genClienteDireccion">Dirección</label>';
+    html += '  <div class="tool-field" style="margin-top:var(--space-sm);"><label for="genClienteDireccion">Dirección *</label>';
     html += '    <input type="text" id="genClienteDireccion" class="tool-input" placeholder="Dirección" value="' + (cli.direccion || '') + '"></div>';
     html += '</div>';
 
@@ -1565,11 +1707,11 @@ const QuoteWizard = {
     const tramos = this.garantiaTramos;
     let html = '';
     html += '<div class="rep-block">';
-    html += '  <h4 class="rep-block__title"><i class="fa-solid fa-shield-halved"></i> Garantía del servicio</h4>';
+    html += '  <h4 class="rep-block__title"><i class="fa-solid fa-shield-halved"></i> Garantía del servicio *</h4>';
     html += '  <p class="rep-block__hint">A mayor garantía, mayor cobertura. El porcentaje se suma al total.</p>';
     html += '  <div class="rep-garantia__opts">';
     tramos.forEach(function (t) {
-      const active = (t.dias === QuoteWizard.garantiaSeleccionada) ? ' active' : '';
+      const active = (QuoteWizard.garantiaElegida && t.dias === QuoteWizard.garantiaSeleccionada) ? ' active' : '';
       const pctTxt = t.pct > 0 ? '<span class="pct">+' + Math.round(t.pct * 100) + '%</span>' : '';
       html += '<button type="button" class="rep-garantia-btn' + active + '" data-garantia="' + t.dias + '">';
       if (t.dias === 0) html += '<i class="fa-solid fa-ban"></i> ';
@@ -1606,6 +1748,7 @@ const QuoteWizard = {
       btn.addEventListener('click', function () {
         document.querySelectorAll('.rep-garantia-btn').forEach(function (b) { b.classList.remove('active'); });
         btn.classList.add('active');
+        self.garantiaElegida = true;
         self.garantiaSeleccionada = parseInt(btn.dataset.garantia, 10);
         if (self.reparacion) self.reparacion.garantia = self.garantiaSeleccionada;
 
@@ -1654,13 +1797,99 @@ const QuoteWizard = {
 
     let html = '';
 
-    // ✅ TIPO DE DOCUMENTO PRIMERO
+    const extraAccCats = [
+      {
+        cat: 'componentes',
+        label: 'Componentes PC',
+        icon: 'fa-memory',
+        families: [
+          {
+            id: 'fam-ram-ddr4-ddr5',
+            label: 'Memoria RAM (Laptop / Desktop)',
+            variants: [
+              { id: 'ram-ddr3-8gb', label: 'DDR3 8GB', precio: 1450 },
+              { id: 'ram-ddr4-8gb', label: 'DDR4 8GB', precio: 1750 },
+              { id: 'ram-ddr4-16gb', label: 'DDR4 16GB', precio: 3100 },
+              { id: 'ram-ddr5-16gb', label: 'DDR5 16GB', precio: 4200 }
+            ]
+          },
+          {
+            id: 'fam-ssd-sata-nvme',
+            label: 'Disco SSD (SATA / M.2 NVMe)',
+            variants: [
+              { id: 'ssd-sata-240gb', label: 'SATA 2.5" 240GB', precio: 1650 },
+              { id: 'ssd-sata-480gb', label: 'SATA 2.5" 480GB', precio: 2650 },
+              { id: 'ssd-nvme-500gb', label: 'M.2 NVMe 500GB', precio: 2950 },
+              { id: 'ssd-nvme-1tb', label: 'M.2 NVMe 1TB', precio: 4950 }
+            ]
+          },
+          {
+            id: 'fam-pila-pasta',
+            label: 'Pila CMOS / Pasta térmica',
+            variants: [
+              { id: 'pila-cr2032', label: 'Pila CMOS CR2032', precio: 200 },
+              { id: 'pasta-termica-jeringa', label: 'Pasta térmica (jeringa)', precio: 450 }
+            ]
+          },
+          {
+            id: 'fam-fuente-cargador',
+            label: 'Cargador laptop / Fuente PC',
+            variants: [
+              { id: 'cargador-laptop-65w', label: 'Cargador universal 65W', precio: 1550 },
+              { id: 'cargador-laptop-90w', label: 'Cargador universal 90W', precio: 1950 },
+              { id: 'fuente-pc-500w', label: 'Fuente ATX 500W', precio: 2450 },
+              { id: 'fuente-pc-650w-80p', label: 'Fuente 650W 80+ Bronze', precio: 3900 }
+            ]
+          }
+        ]
+      },
+      {
+        cat: 'redes-energia',
+        label: 'Redes / CCTV / Energía',
+        icon: 'fa-network-wired',
+        families: [
+          {
+            id: 'fam-conectores-red',
+            label: 'Conectores RJ45 / Jack Cat6',
+            variants: [
+              { id: 'rj45-pack-10', label: 'Pack 10 plugs RJ45 Cat6', precio: 350 },
+              { id: 'keystone-cat6-unidad', label: 'Jack Keystone Cat6 (c/u)', precio: 250 },
+              { id: 'faceplate-doble', label: 'Placa de pared doble + caja', precio: 300 }
+            ]
+          },
+          {
+            id: 'fam-balun-fuente-cctv',
+            label: 'Video Balun / Fuente CCTV',
+            variants: [
+              { id: 'par-balun-hd', label: 'Par Video Balun HD', precio: 350 },
+              { id: 'fuente-cctv-12v-2a', label: 'Fuente 12V 2A cámara', precio: 450 },
+              { id: 'fuente-cctv-12v-10a', label: 'Fuente central 12V 10A', precio: 1850 }
+            ]
+          },
+          {
+            id: 'fam-bateria-ups',
+            label: 'Batería sellada para UPS',
+            variants: [
+              { id: 'bat-ups-12v-7ah', label: '12V 7Ah', precio: 1450 },
+              { id: 'bat-ups-12v-9ah', label: '12V 9Ah', precio: 1750 }
+            ]
+          }
+        ]
+      }
+    ];
+    extraAccCats.forEach(function (nuevaCat) {
+      if (!cfg.catalogoAccesorios.some(function (c) { return c.cat === nuevaCat.cat; })) {
+        cfg.catalogoAccesorios.push(nuevaCat);
+      }
+    });
+
+    // ✅ TIPO DE DOCUMENTO Y CLIENTE PRIMERO (mismo orden que Reparación)
     html += this._renderDocTypeBlock();
+    html += this._renderClienteBlock();
 
     html += '<div class="rep-block">';
     html += '  <h4 class="rep-block__title"><i class="fa-solid fa-plug"></i> Productos disponibles</h4>';
-    html += '  <p class="rep-block__hint">Elige el tamaño/variante con el desplegable y ajusta la cantidad con + / −. Solo se suman los que tengan cantidad mayor a 0.</p>';
-    html += '</div>';
+    html += '  <p class="rep-block__hint">Elige la variante en el desplegable y ajusta la cantidad con + / −. Solo se suman los que tengan cantidad mayor a 0.</p>';
 
     html += '<div class="acc-filters" id="accFilters">';
     html += '<button type="button" class="acc-filter' + (catActiva === 'all' ? ' active' : '') + '" data-cat="all"><i class="fa-solid fa-layer-group"></i> Todos</button>';
@@ -1668,6 +1897,17 @@ const QuoteWizard = {
       html += '<button type="button" class="acc-filter' + (catActiva === cat.cat ? ' active' : '') + '" data-cat="' + cat.cat + '"><i class="fa-solid ' + (cat.icon || 'fa-box') + '"></i> ' + cat.label + '</button>';
     });
     html += '</div>';
+
+    html += '<div class="rep-search-bar">';
+    html += '  <div class="svc-search-wrap rep-search-bar__field">';
+    html += '    <i class="fa-solid fa-magnifying-glass svc-search-wrap__icon" aria-hidden="true"></i>';
+    html += '    <input type="search" id="accSearch" class="svc-search-wrap__input" placeholder="Buscar cable, RAM, SSD, batería..." autocomplete="off">';
+    html += '    <span class="svc-search-wrap__count" id="accCount"></span>';
+    html += '  </div>';
+    html += '  <button type="button" class="rep-pill" id="accSoloElegidosBtn" data-solo="0"><i class="fa-solid fa-check-double"></i> Solo elegidos</button>';
+    html += '  <button type="button" class="rep-pill" id="accLimpiarBtn"><i class="fa-solid fa-rotate-left"></i> Limpiar</button>';
+    html += '</div>';
+
 
     self.accesoriosVariantes = self.accesoriosVariantes || {};
     cfg.catalogoAccesorios.forEach(function (cat) {
@@ -1708,8 +1948,8 @@ const QuoteWizard = {
       });
     });
     html += '</div>';
+    html += '</div>';
 
-    html += this._renderClienteBlock();
     html += this._renderGarantiaBlock();
     html += this._renderValidezBlock();
     html += this._renderObservacionesBlock();
@@ -1727,38 +1967,127 @@ const QuoteWizard = {
       });
     }
 
+    function aplicarFiltroAcc() {
+      const cat = self.accesoriosCatActiva || 'all';
+      const q = ((document.getElementById('accSearch') || {}).value || '').trim().toLowerCase();
+      const solo = ((document.getElementById('accSoloElegidosBtn') || {}).dataset || {}).solo === '1';
+      let visibles = 0;
+
+      document.querySelectorAll('.acc-item').forEach(function (el) {
+        const matchCat = (cat === 'all' || el.dataset.cat === cat);
+        const matchTxt = !q || (el.textContent || '').toLowerCase().indexOf(q) !== -1;
+        const matchOn = !solo || el.classList.contains('acc-item--on');
+        const show = matchCat && matchTxt && matchOn;
+        el.style.display = show ? '' : 'none';
+        if (show) visibles++;
+      });
+
+      const countEl = document.getElementById('accCount');
+      if (countEl) {
+        countEl.textContent = visibles + (visibles === 1 ? ' producto' : ' productos');
+      }
+    }
+
     document.querySelectorAll('.acc-filter').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        const cat = btn.dataset.cat;
-        self.accesoriosCatActiva = cat;
+        self.accesoriosCatActiva = btn.dataset.cat;
         document.querySelectorAll('.acc-filter').forEach(function (b) { b.classList.remove('active'); });
         btn.classList.add('active');
-        document.querySelectorAll('.acc-item').forEach(function (el) {
-          el.style.display = (cat === 'all' || el.dataset.cat === cat) ? '' : 'none';
-        });
+        aplicarFiltroAcc();
       });
     });
+
+    const accSearchEl = document.getElementById('accSearch');
+    if (accSearchEl) accSearchEl.addEventListener('input', aplicarFiltroAcc);
+
+    const accSoloBtn = document.getElementById('accSoloElegidosBtn');
+    if (accSoloBtn) {
+      accSoloBtn.addEventListener('click', function () {
+        const next = accSoloBtn.dataset.solo === '1' ? '0' : '1';
+        accSoloBtn.dataset.solo = next;
+        accSoloBtn.classList.toggle('active', next === '1');
+        aplicarFiltroAcc();
+      });
+    }
+
+    const accLimpiarBtn = document.getElementById('accLimpiarBtn');
+    if (accLimpiarBtn) {
+      accLimpiarBtn.addEventListener('click', function () {
+        if (accSearchEl) accSearchEl.value = '';
+        if (accSoloBtn) {
+          accSoloBtn.dataset.solo = '0';
+          accSoloBtn.classList.remove('active');
+        }
+        self.accesoriosCatActiva = 'all';
+        document.querySelectorAll('.acc-filter').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.cat === 'all');
+        });
+        aplicarFiltroAcc();
+      });
+    }
+
+    document.querySelectorAll('.acc-item[data-family]').forEach(function (el) {
+      refreshFamily(el.dataset.family);
+    });
+    aplicarFiltroAcc();
+
 
     function refreshFamily(famId) {
       const item = document.querySelector('.acc-item[data-family="' + famId + '"]');
       if (!item) return;
+      const fam = self._findFamilyById(famId);
       const selId = self.accesoriosVariantes[famId];
-      let qty = 0;
-      if (selId) qty = parseInt(self.accesorios[selId], 10) || 0;
+      const qtySel = selId ? (parseInt(self.accesorios[selId], 10) || 0) : 0;
+
+      let totalFamQty = 0;
+      let tagsHtml = '';
+      if (fam && fam.variants) {
+        fam.variants.forEach(function (v) {
+          const q = parseInt(self.accesorios[v.id], 10) || 0;
+          if (q > 0) {
+            totalFamQty += q;
+            tagsHtml += '<span class="acc-chosen-tag" data-tag-var="' + v.id + '">';
+            tagsHtml += v.label + ' ×' + q;
+            tagsHtml += ' <button type="button" data-remove-var="' + v.id + '" data-remove-fam="' + famId + '" aria-label="Quitar ' + v.label + '">×</button>';
+            tagsHtml += '</span>';
+          }
+        });
+      }
 
       const qtyEl = item.querySelector('[data-acc-qty]');
       if (qtyEl) {
-        qtyEl.textContent = 'Cant: ' + qty;
-        qtyEl.title = 'Cantidad: ' + qty;
+        qtyEl.textContent = 'Cant: ' + totalFamQty;
+        qtyEl.title = 'Cantidad total en esta tarjeta: ' + totalFamQty;
+      }
+
+      let tagsWrap = item.querySelector('.acc-chosen-list');
+      if (tagsHtml) {
+        if (!tagsWrap) {
+          tagsWrap = document.createElement('div');
+          tagsWrap.className = 'acc-chosen-list';
+          item.appendChild(tagsWrap);
+        }
+        tagsWrap.innerHTML = tagsHtml;
+        tagsWrap.querySelectorAll('[data-remove-var]').forEach(function (rmBtn) {
+          rmBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const vid = rmBtn.dataset.removeVar;
+            const fid = rmBtn.dataset.removeFam;
+            delete self.accesorios[vid];
+            refreshFamily(fid);
+          });
+        });
+      } else if (tagsWrap) {
+        tagsWrap.remove();
       }
 
       const plusBtn = item.querySelector('[data-acc-plus]');
       if (plusBtn) plusBtn.disabled = !selId;
 
       const minusBtn = item.querySelector('[data-acc-minus]');
-      if (minusBtn) minusBtn.disabled = !selId || qty <= 0;
+      if (minusBtn) minusBtn.disabled = !selId || qtySel <= 0;
 
-      item.classList.toggle('acc-item--on', qty > 0);
+      item.classList.toggle('acc-item--on', totalFamQty > 0);
       self._updateAccTotal();
     }
 
@@ -1766,30 +2095,22 @@ const QuoteWizard = {
       sel.addEventListener('change', function () {
         const famId = sel.dataset.accVariant;
         const opt = sel.options[sel.selectedIndex];
-        const prevVal = self.accesoriosVariantes[famId];
-        
-        // ✅ FIX: Borrar la cantidad de la variante anterior si cambiamos a otra
-        if (prevVal && prevVal !== opt.value) {
-          delete self.accesorios[prevVal];
-        }
 
         self.accesoriosVariantes[famId] = opt.value || '';
-        
+
         const precioEl = document.querySelector('[data-acc-price="' + famId + '"]');
         if (precioEl) {
           precioEl.textContent = opt.value ? 'RD$' + parseInt(opt.dataset.precio, 10).toLocaleString('es-DO') : 'RD$0';
         }
 
-        // ✅ AUTO-INCREMENTAR AL SELECCIONAR
-        if (opt.value) {
-          if (!self.accesorios[opt.value]) {
-            self.accesorios[opt.value] = 1;
-          }
+        if (opt.value && !self.accesorios[opt.value]) {
+          self.accesorios[opt.value] = 1;
         }
 
         refreshFamily(famId);
       });
     });
+
 
     document.querySelectorAll('[data-acc-plus]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -1882,6 +2203,87 @@ const QuoteWizard = {
       return;
     }
 
+        cfg.problemas = cfg.problemas || [];
+    const extrasCatalogo = [
+      // Impresoras
+      { id: 'cambio-rodillos-impresora', cat: 'impresora', label: 'Cambio / limpieza de rodillos de arrastre', precio: 1200 },
+      { id: 'cambio-encoder-impresora', cat: 'impresora', label: 'Limpieza / cambio de cinta encoder y disco', precio: 1400 },
+      { id: 'reset-almohadillas-software', cat: 'impresora', label: 'Reset de contador de almohadillas por software', precio: 900 },
+      { id: 'config-impresora-wifi-red', cat: 'impresora-red', label: 'Configuración de impresora en red / WiFi y escáner SMB', precio: 1300 },
+      { id: 'mantenimiento-laser-fusor', cat: 'impresora', label: 'Mantenimiento preventivo impresora láser y unidad fusora', precio: 2500 },
+
+      // Laptop / PC
+      { id: 'mantenimiento-termico-pc', cat: 'pc', label: 'Limpieza interna completa y cambio de pasta térmica', precio: 1500 },
+      { id: 'cambio-pila-cmos', cat: 'pc', label: 'Reemplazo de pila CMOS CR2032 y ajuste de fecha/BIOS', precio: 450 },
+      { id: 'instalacion-memoria-ram', cat: 'pc', label: 'Instalación o ampliación de memoria RAM (mano de obra)', precio: 650 },
+      { id: 'reemplazo-memoria-ram', cat: 'pc', label: 'Diagnóstico y reemplazo de módulo de memoria RAM dañado', precio: 750 },
+      { id: 'instalacion-disco-hdd-ssd', cat: 'pc', label: 'Instalación física de disco duro HDD o SSD SATA 2.5" / 3.5"', precio: 800 },
+      { id: 'instalacion-ssd-nvme', cat: 'pc', label: 'Instalación de unidad SSD M.2 NVMe y disipador térmico', precio: 900 },
+      { id: 'reemplazo-clonacion-disco', cat: 'pc', label: 'Reemplazo de disco duro con clonación de sistema y archivos', precio: 1600 },
+      { id: 'cambio-cable-sata-caddy', cat: 'pc', label: 'Instalación de segundo disco en caddy DVD o adaptador SATA', precio: 850 },
+      { id: 'cambio-ventilador-cpu', cat: 'pc', label: 'Reemplazo de ventilador / cooler de CPU o chasis', precio: 950 },
+      { id: 'cambio-parlantes-webcam-laptop', cat: 'pc', label: 'Reemplazo de bocinas internas, webcam o antena WiFi de laptop', precio: 1300 },
+      { id: 'cambio-tarjeta-wifi-pc', cat: 'pc', label: 'Instalación o reemplazo de tarjeta WiFi / Bluetooth PCIe o M.2', precio: 950 },
+      { id: 'cambio-fuente-poder-pc', cat: 'pc', label: 'Reemplazo de fuente de poder (PSU) de PC de escritorio', precio: 1200 },
+      { id: 'instalacion-tarjeta-grafica', cat: 'pc', label: 'Instalación de tarjeta gráfica (GPU) y configuración de drivers', precio: 1100 },
+      { id: 'cambio-procesador-cpu', cat: 'pc', label: 'Instalación o actualización de procesador (CPU) y pasta térmica', precio: 1600 },
+      { id: 'instalacion-refrigeracion-liquida', cat: 'pc', label: 'Instalación de refrigeración líquida AIO para procesador', precio: 2000 },
+      { id: 'reemplazo-placa-madre', cat: 'pc', label: 'Reemplazo completo de tarjeta madre (motherboard) y pruebas', precio: 2800 },
+      { id: 'traslado-gabinete-pc', cat: 'pc', label: 'Migración completa de componentes a gabinete nuevo', precio: 2400 },
+      { id: 'actualizacion-bios-firmware', cat: 'pc', label: 'Actualización segura de BIOS / UEFI y firmware de disco', precio: 900 },
+      { id: 'instalacion-disco-servidor-nas', cat: 'servidor', label: 'Instalación y reconstrucción de disco en servidor o NAS (RAID)', precio: 2200 },
+      { id: 'ampliacion-ram-servidor', cat: 'servidor', label: 'Instalación de memoria RAM ECC y verificación en servidor', precio: 1800 },
+      { id: 'cambio-pantalla-laptop', cat: 'pc', label: 'Reemplazo de pantalla de laptop (mano de obra)', precio: 1800 },
+      { id: 'cambio-teclado-laptop', cat: 'pc', label: 'Reemplazo de teclado de laptop (mano de obra)', precio: 1500 },
+      { id: 'reparacion-jack-carga', cat: 'pc', label: 'Reparación / cambio de pin o puerto de carga', precio: 2200 },
+      { id: 'ensamblaje-pc-escritorio', cat: 'pc', label: 'Ensamblaje completo de PC y gestión de cables', precio: 2200 },
+      { id: 'recuperacion-datos-disco', cat: 'pc', label: 'Recuperación lógica de archivos borrados / partición', precio: 2800 },
+      { id: 'diagnostico-hardware-pc', cat: 'pc', label: 'Diagnóstico técnico completo de hardware y fuente', precio: 800 },
+
+      // Software / Licencias
+      { id: 'limpieza-virus-malware', cat: 'software', label: 'Eliminación de virus, malware y optimización de arranque', precio: 1200 },
+      { id: 'config-correo-corporativo', cat: 'software', label: 'Configuración de correo corporativo en Outlook / móvil', precio: 900 },
+      { id: 'instalacion-drivers-programas', cat: 'software', label: 'Instalación de drivers y paquete de programas básicos', precio: 1000 },
+      { id: 'respaldo-nube-automatico', cat: 'software', label: 'Configuración de respaldo automático en la nube', precio: 1500 },
+
+      // Redes / Routers / Cableado
+      { id: 'ponchado-punto-red-cat6', cat: 'red', label: 'Ponchado y certificación de punto de red Cat6 (jack + plug)', precio: 650 },
+      { id: 'tendido-cable-utp-punto', cat: 'red', label: 'Tendido de cableado estructurado UTP por punto (mano de obra)', precio: 1800 },
+      { id: 'config-router-mesh-ap', cat: 'red', label: 'Configuración de router, Access Point o sistema WiFi Mesh', precio: 1500 },
+      { id: 'config-vlan-mikrotik-cisco', cat: 'red', label: 'Configuración de VLANs, DHCP y reglas firewall en router', precio: 3200 },
+      { id: 'config-vpn-sitio-usuario', cat: 'red', label: 'Configuración de VPN remota (WireGuard / OpenVPN / IPsec)', precio: 2800 },
+      { id: 'ordenamiento-rack-comunicaciones', cat: 'red', label: 'Peinado, etiquetado y organización de rack de red', precio: 4500 },
+
+      // Servidores / NAS
+      { id: 'config-nas-raid-usuarios', cat: 'servidor', label: 'Configuración inicial de NAS, arreglo RAID y permisos', precio: 3800 },
+      { id: 'config-servidor-ad-archivos', cat: 'servidor', label: 'Configuración de servidor de archivos / usuarios compartidos', precio: 4500 },
+      { id: 'virtualizacion-proxmox-hyperv', cat: 'servidor', label: 'Instalación de hipervisor (Proxmox / Hyper-V / ESXi)', precio: 4800 },
+
+      // Cámaras / DVR / NVR
+      { id: 'instalacion-camara-cctv', cat: 'camara', label: 'Instalación y enfoque de cámara CCTV / IP (por unidad)', precio: 1500 },
+      { id: 'config-dvr-nvr-app-movil', cat: 'camara', label: 'Configuración de DVR / NVR, disco duro y vista en celular', precio: 1800 },
+      { id: 'mantenimiento-sistema-cctv', cat: 'camara', label: 'Mantenimiento de sistema CCTV (baluns, fuentes y limpieza)', precio: 2200 },
+
+      // TV / Pantallas
+      { id: 'instalacion-soporte-tv-grande', cat: 'tv', label: 'Instalación de soporte articulado TV 43" a 75" en pared', precio: 1600 },
+      { id: 'config-smart-tv-apps-red', cat: 'tv', label: 'Configuración de Smart TV, red, apps y barra de sonido', precio: 900 },
+
+      // Abanicos / Electro
+      { id: 'mantenimiento-abanico-lubricacion', cat: 'abanicos', label: 'Desarme, limpieza y lubricación de motor / bujes de abanico', precio: 750 },
+      { id: 'cambio-capacitor-abanico', cat: 'abanicos', label: 'Reemplazo de capacitor / selector de velocidad de abanico', precio: 850 },
+
+      // Energía / UPS / Inversores
+      { id: 'cambio-bateria-ups', cat: 'energia', label: 'Reemplazo y prueba de batería interna de UPS (mano de obra)', precio: 800 },
+      { id: 'revision-inversor-baterias', cat: 'energia', label: 'Revisión de inversor, bornes, agua destilada y carga de baterías', precio: 1500 },
+      { id: 'instalacion-protector-voltaje', cat: 'energia', label: 'Instalación de protector de voltaje / regleta rack para equipos', precio: 950 }
+    ];
+    extrasCatalogo.forEach(function (nuevo) {
+      if (!cfg.problemas.some(function (p) { return p.id === nuevo.id; })) {
+        cfg.problemas.push(nuevo);
+      }
+    });
+
+
     this.els.scopeTitle.textContent = 'Detalles de la reparación';
 
     const now = new Date();
@@ -1954,12 +2356,12 @@ const QuoteWizard = {
     html += '      <input type="text" id="repCliente" class="tool-input" placeholder="Ej: Juan Pérez"></div>';
     html += '    <div class="tool-field"><label for="repCedula">Cédula / RNC</label>';
     html += '      <input type="text" id="repCedula" class="tool-input" placeholder="000-0000000-0"></div>';
-    html += '    <div class="tool-field"><label for="repTelefono">Teléfono</label>';
+    html += '    <div class="tool-field"><label for="repTelefono">Teléfono *</label>';
     html += '      <input type="tel" id="repTelefono" class="tool-input" placeholder="000-000-0000"></div>';
-    html += '    <div class="tool-field"><label for="repEmail">Email</label>';
+    html += '    <div class="tool-field"><label for="repEmail">Email *</label>';
     html += '      <input type="email" id="repEmail" class="tool-input" placeholder="cliente@email.com"></div>';
     html += '  </div>';
-    html += '  <div class="tool-field" style="margin-top:var(--space-sm);"><label for="repDireccion">Dirección</label>';
+    html += '  <div class="tool-field" style="margin-top:var(--space-sm);"><label for="repDireccion">Dirección *</label>';
     html += '    <input type="text" id="repDireccion" class="tool-input" placeholder="Dirección del cliente"></div>';
     html += '</div>';
 
@@ -1970,11 +2372,17 @@ const QuoteWizard = {
     html += '    <label>Filtrar por tipo de equipo</label>';
     html += '    <div class="rep-pills" id="repEquipo">';
     html += '<button type="button" class="rep-pill active" data-equipo="all"><i class="fa-solid fa-border-all"></i> Todos</button>';
+    html += '<button type="button" class="rep-pill" data-equipo="reparacion-directa"><i class="fa-solid fa-screwdriver-wrench"></i> Reparación directa</button>';
     cfg.equipos.forEach(function (eq) {
+      if (eq.id === 'otro') return;
       html += '<button type="button" class="rep-pill" data-equipo="' + eq.id + '">';
       html += '<i class="fa-solid ' + eq.icon + '"></i> ' + eq.label;
       html += '</button>';
     });
+    html += '<button type="button" class="rep-pill" data-equipo="abanicos"><i class="fa-solid fa-fan"></i> Abanicos / Electro</button>';
+    html += '<button type="button" class="rep-pill" data-equipo="energia"><i class="fa-solid fa-bolt"></i> Energía / UPS / Inversores</button>';
+    html += '<button type="button" class="rep-pill" data-equipo="software"><i class="fa-solid fa-window-restore"></i> Software / Licencias</button>';
+    html += '<button type="button" class="rep-pill" data-equipo="otro"><i class="fa-solid fa-ellipsis"></i> Otro equipo</button>';
     html += '    </div>';
     html += '  </div>';
     html += '  <div id="repMarcaWrap" style="display:none;">';
@@ -1983,15 +2391,22 @@ const QuoteWizard = {
     html += '    <input type="hidden" id="repModelo" value="">';
     html += '  </div>';
     html += '</div>';
-
     html += '<div class="rep-block">';
     html += '  <h4 class="rep-block__title"><i class="fa-solid fa-screwdriver-wrench"></i> Trabajos y servicios</h4>';
     html += '  <p class="rep-block__hint">Busca o filtra los servicios; la marca y el modelo se asignan en el detalle.</p>';
-    html += '  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">';
-    html += '    <input type="search" id="repSearch" class="tool-input" placeholder="Buscar servicio o falla (ej: pantalla, tinta, Windows, VLAN)..." style="flex:1;min-width:220px;">';
+    html += '  <div class="rep-search-bar">';
+    html += '    <div class="svc-search-wrap rep-search-bar__field">';
+    html += '      <i class="fa-solid fa-magnifying-glass svc-search-wrap__icon" aria-hidden="true"></i>';
+    html += '      <input type="search" id="repSearch" class="svc-search-wrap__input" placeholder="Buscar servicio o falla..." autocomplete="off">';
+    html += '      <span class="svc-search-wrap__count" id="repJobsCount"></span>';
+    html += '    </div>';
+
     html += '    <button type="button" class="rep-pill" id="repSoloMarcadosBtn" data-solo-marcados="0"><i class="fa-solid fa-check-double"></i> Solo marcados</button>';
+    html += '    <button type="button" class="rep-pill" id="repDesmarcarTodoBtn"><i class="fa-regular fa-square"></i> Desmarcar todo</button>';
     html += '    <button type="button" class="rep-pill" id="repLimpiarFiltroBtn"><i class="fa-solid fa-rotate-left"></i> Limpiar</button>';
     html += '  </div>';
+
+
     html += '<div class="rep-problems" id="repProblems">';
     cfg.problemas.forEach(function (p) {
       html += '<div class="rep-problem" data-cat="' + p.cat + '" data-problema="' + p.id + '" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">';
@@ -2196,16 +2611,21 @@ const QuoteWizard = {
           badgeEl.textContent = 'x' + qty;
           badgeEl.style.display = input.checked ? 'inline-flex' : 'none';
         }
-        self.reparacion.problemas = Array.from(document.querySelectorAll('.rep-problem input:checked'))
+                self.reparacion.problemas = Array.from(document.querySelectorAll('.rep-problem input:checked'))
           .map(function (i) { return i.value; });
+        self.filterProblemsByEquipo(self.reparacion ? self.reparacion.equipo : 'all');
         self.updateRepTotal();
       });
 
-      label.addEventListener('click', function (e) {
-        if (e.target.closest('button, input, [data-prob-minus], [data-prob-plus], [data-prob-qty]')) return;
+
+            label.addEventListener('click', function (e) {
+        if (e.target.closest('button, [data-prob-minus], [data-prob-plus], [data-prob-qty]')) return;
+        if (e.target === input) return;
+        if (e.target.closest('label')) e.preventDefault();
         input.checked = !input.checked;
         input.dispatchEvent(new Event('change', { bubbles: true }));
       });
+
     });
 
     const searchEl = document.getElementById('repSearch');
@@ -2238,8 +2658,28 @@ const QuoteWizard = {
         self.filterProblemsByEquipo('all');
       });
     }
+        const desmarcarBtn = document.getElementById('repDesmarcarTodoBtn');
+    if (desmarcarBtn) {
+      desmarcarBtn.addEventListener('click', function () {
+        document.querySelectorAll('.rep-problem input[type="checkbox"]:checked').forEach(function (chk) {
+          chk.checked = false;
+          const row = chk.closest('.rep-problem');
+          if (row) {
+            row.classList.remove('checked');
+            const badge = row.querySelector('[data-prob-badge]');
+            if (badge) badge.style.display = 'none';
+          }
+        });
+        if (self.reparacion) self.reparacion.problemas = [];
+        self.filterProblemsByEquipo(self.reparacion ? self.reparacion.equipo : 'all');
+        self.updateRepTotal();
+        if (typeof Toast !== 'undefined') Toast.show('Servicios desmarcados', 'info', 1600);
+      });
+    }
+
     const descEl = document.getElementById('repDesc');
     if (descEl) descEl.addEventListener('input', function (e) { self.reparacion.descripcion = e.target.value; });
+    self.filterProblemsByEquipo('all');
 
     this._attachGarantiaHandlers();
     this._attachValidezHandlers();
@@ -2278,21 +2718,38 @@ const QuoteWizard = {
   filterProblemsByEquipo(equipo) {
     const q = ((document.getElementById('repSearch') || {}).value || '').trim().toLowerCase();
     const soloMarcados = ((document.getElementById('repSoloMarcadosBtn') || {}).dataset || {}).soloMarcados === '1';
+    let visibles = 0;
 
     document.querySelectorAll('.rep-problem').forEach(function (item) {
       const cat = item.dataset.cat;
       const chk = item.querySelector('input[type="checkbox"]');
       const checked = !!(chk && chk.checked);
       const text = (item.textContent || '').toLowerCase();
-
-      const matchEq = (!equipo || equipo === 'all' || equipo === 'otro' || cat === equipo);
+      const esAbanico = /abanico|ventilador/.test(text) || cat === 'abanicos';
+      const esEnergia = /\bups\b|inversor|bater[ií]a|voltaje|regleta/.test(text) || cat === 'energia';
+      const esSoftware = /windows|office|virus|malware|correo|outlook|driver|software|nube/.test(text) || cat === 'software';
+      const esReparacionDirecta = /reparaci[oó]n|cambio|reemplazo|atasco|tapado|cabezal|almohadilla|rodillo|encoder|bisagra|jack|puerto|bater[ií]a|pantalla|teclado|capacitor|bujes|recuperaci[oó]n|diagn[oó]stico|revisi[oó]n|desarme/.test(text);
+      let matchEq = (!equipo || equipo === 'all' || equipo === 'otro' || cat === equipo);
+      if (equipo === 'reparacion-directa') matchEq = esReparacionDirecta;
+      else if (equipo === 'abanicos') matchEq = esAbanico;
+      else if (equipo === 'energia') matchEq = esEnergia;
+      else if (equipo === 'software') matchEq = esSoftware;
       const matchTxt = (!q || text.indexOf(q) !== -1);
       const matchChk = (!soloMarcados || checked);
 
-      item.style.display = (matchEq && matchTxt && matchChk) ? 'flex' : 'none';
+      const show = matchEq && matchTxt && matchChk;
+      item.dataset.hidden = show ? 'false' : 'true';
+      item.style.display = show ? '' : 'none';
       item.classList.toggle('rep-problem--match', matchEq && equipo !== 'all');
+      if (show) visibles++;
     });
+
+    const countEl = document.getElementById('repJobsCount');
+    if (countEl) {
+      countEl.textContent = visibles + (visibles === 1 ? ' trabajo' : ' trabajos');
+    }
   },
+
 
   _accInjectStyles() {
     if (document.getElementById('acc-custom-styles')) return;
@@ -2355,30 +2812,97 @@ const QuoteWizard = {
     const s = document.createElement('style');
     s.id = 'svc-std-styles';
     s.textContent = `
-      /* 🎨 NUEVAS TARJETAS PARA EL PASO 1 (SERVICIOS) */
+            /* 🎨 NUEVAS TARJETAS PARA EL PASO 1 (SERVICIOS) */
+            .quote-hero {
+        margin-bottom: 22px !important;
+      }
+      .quote-panel__head {
+        margin-bottom: 10px !important;
+      }
+      .svc-search-wrap {
+        position: relative;
+        max-width: 560px;
+        margin: -18px auto 26px;
+        display: flex;
+        align-items: center;
+      }
+      .svc-search-wrap__icon {
+        position: absolute;
+        left: 16px;
+        color: #6f82a3;
+        font-size: 0.92rem;
+        pointer-events: none;
+      }
+      .svc-search-wrap__input {
+        width: 100%;
+        padding: 11px 104px 11px 42px;
+        border-radius: 999px;
+        background: rgba(16, 20, 32, 0.9);
+        border: 1px solid rgba(0, 240, 255, 0.18);
+        color: #f4f7ff;
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 0.98rem;
+        outline: none;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+      .svc-search-wrap__input:focus {
+        border-color: rgba(0, 240, 255, 0.65);
+        box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.12);
+      }
+      .svc-search-wrap__count {
+        position: absolute;
+        right: 16px;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 0.74rem;
+        color: #00f0ff;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      .svc-empty-state {
+        grid-column: 1 / -1;
+        text-align: center;
+        padding: 28px 16px;
+        border-radius: 12px;
+        border: 1px dashed rgba(0, 240, 255, 0.25);
+        color: #9aa6be;
+        font-size: 1rem;
+      }
+      [data-theme="light"] .svc-search-wrap__input {
+        background: #ffffff;
+        border-color: rgba(15, 23, 42, 0.16);
+        color: #0f172a;
+      }
+      [data-theme="light"] .svc-search-wrap__count {
+        color: #0284c7;
+      }
+      [data-theme="light"] .svc-empty-state {
+        color: #475569;
+        border-color: rgba(15, 23, 42, 0.2);
+      }
+
       .svc-cards-grid {
         display: grid !important;
-        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
-        gap: 16px !important;
-        margin-top: 15px !important;
+        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)) !important;
+        gap: 20px !important;
+        margin-top: 28px !important;
         width: 100% !important;
         max-width: 100% !important;
         padding: 0 !important;
         list-style: none !important;
       }
       .svc-card {
-        background: linear-gradient(145deg, rgba(20, 20, 30, 0.9), rgba(10, 10, 15, 0.95)) !important;
-        border: 1px solid rgba(255, 255, 255, 0.05) !important;
-        border-radius: 12px !important;
-        padding: 20px !important;
-        transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
+        background: linear-gradient(155deg, rgba(22, 26, 38, 0.92), rgba(10, 12, 18, 0.96)) !important;
+        border: 1px solid rgba(0, 240, 255, 0.14) !important;
+        border-radius: 14px !important;
+        padding: 22px !important;
+        transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease !important;
         position: relative !important;
         overflow: hidden !important;
         display: flex !important;
         flex-direction: column !important;
         justify-content: flex-start !important;
-        gap: 12px !important;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.2) !important;
+        gap: 6px !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
         cursor: pointer !important;
         box-sizing: border-box !important;
         margin: 0 !important;
@@ -2387,15 +2911,16 @@ const QuoteWizard = {
       }
       .svc-card[data-hidden="true"] { display: none !important; }
       .svc-card:hover {
-        border-color: rgba(0, 240, 255, 0.3) !important;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
-        transform: translateY(-2px) !important;
+        border-color: rgba(0, 240, 255, 0.45) !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 18px rgba(0, 240, 255, 0.12) !important;
+        transform: translateY(-3px) !important;
       }
       .svc-card.checked {
-        border-color: rgba(0, 255, 136, 0.5) !important;
-        box-shadow: 0 8px 24px rgba(0, 255, 136, 0.15) !important;
-        background: linear-gradient(145deg, rgba(0, 255, 136, 0.05), rgba(10, 10, 15, 0.95)) !important;
+        border-color: rgba(0, 255, 136, 0.65) !important;
+        box-shadow: 0 12px 28px rgba(0, 255, 136, 0.16), inset 0 1px 0 rgba(0, 255, 136, 0.2) !important;
+        background: linear-gradient(155deg, rgba(0, 255, 136, 0.09), rgba(10, 14, 18, 0.96)) !important;
       }
+
       .svc-card.checked::before {
         content: '';
         position: absolute;
@@ -2424,20 +2949,842 @@ const QuoteWizard = {
         color: #00ff88 !important;
         box-shadow: 0 0 15px rgba(0, 255, 136, 0.2) !important;
       }
-      .svc-card__name {
-        font-family: 'Rajdhani', sans-serif !important;
-        font-size: 1.15rem !important;
-        font-weight: 700 !important;
-        color: #fff !important;
-        line-height: 1.3 !important;
+      /* Stepper superior (1 SERVICIO · 2 ALCANCE · 3 EXTRAS · 4 RESUMEN) */
+      .quote-step__num {
+        font-size: clamp(1.1rem, 1.3vw, 1.3rem) !important;
       }
-      .svc-card__desc {
-        font-size: 0.85rem !important;
-        color: #a0a8b8 !important;
-        line-height: 1.4 !important;
+      .quote-step__label {
+        font-size: clamp(0.92rem, 1.08vw, 1.08rem) !important;
+        letter-spacing: 0.06em !important;
       }
 
+            /* Filtros centrados, con aire entre filas y buena separación respecto a los cuadros */
+      .quote-services-filters {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        align-items: center !important;
+        gap: 12px 14px !important;
+        margin: 18px auto 38px !important;
+        max-width: 960px !important;
+        padding: 4px 0 !important;
+      }
+            .quote-services-filters__chip {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        font-size: 0.84rem !important;
+        padding: 10px 18px !important;
+        border-radius: 999px !important;
+        line-height: 1.2 !important;
+        letter-spacing: 0.05em !important;
+        white-space: nowrap !important;
+        background: rgba(18, 22, 34, 0.88) !important;
+        border: 1px solid rgba(0, 240, 255, 0.16) !important;
+        color: #b8c4da !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22) !important;
+        cursor: pointer !important;
+        transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
+      }
+      .quote-services-filters__chip:hover {
+        transform: translateY(-1px) !important;
+        border-color: rgba(0, 240, 255, 0.45) !important;
+        background: rgba(0, 240, 255, 0.09) !important;
+        color: #f4f7ff !important;
+      }
+      .quote-services-filters__chip.active {
+        background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(0, 255, 136, 0.14)) !important;
+        border-color: rgba(0, 240, 255, 0.72) !important;
+        color: #00f0ff !important;
+        box-shadow: 0 0 16px rgba(0, 240, 255, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+      }
+      [data-theme="light"] .quote-services-filters__chip {
+        background: #f1f5f9 !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        color: #334155 !important;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+      }
+      [data-theme="light"] .quote-services-filters__chip:hover {
+        background: #e2e8f0 !important;
+        border-color: rgba(2, 132, 199, 0.45) !important;
+        color: #0f172a !important;
+      }
+      [data-theme="light"] .quote-services-filters__chip.active {
+        background: rgba(2, 132, 199, 0.12) !important;
+        border-color: #0284c7 !important;
+        color: #0369a1 !important;
+        box-shadow: 0 4px 12px rgba(2, 132, 199, 0.14) !important;
+      }
+
+      .svc-card.checked .svc-card__head::after {
+        content: '\f00c';
+        font-family: 'Font Awesome 6 Free';
+        font-weight: 900;
+        margin-left: auto;
+        color: #00ff88;
+        font-size: 0.9rem;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: rgba(0, 255, 136, 0.14);
+        border: 1px solid rgba(0, 255, 136, 0.35);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .svc-card__name {
+        font-family: 'Rajdhani', sans-serif !important;
+        font-size: clamp(1.25rem, 1.55vw, 1.45rem) !important;
+        font-weight: 700 !important;
+        color: #f4f7ff !important;
+        line-height: 1.2 !important;
+        text-align: left !important;
+      }
+      .svc-card__desc {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        min-height: 2.8em;
+        margin: 0 !important;
+        padding-left: 54px !important;
+        font-size: clamp(0.96rem, 1.1vw, 1.05rem) !important;
+        color: #9aa6be !important;
+        line-height: 1.45 !important;
+        text-align: left !important;
+      }
+      @media (max-width: 480px) {
+        .svc-card__desc {
+          padding-left: 0 !important;
+          margin-top: 6px !important;
+        }
+      }
+
+
       /* ESTILOS DEL PASO 2 */
+            /* 🎨 ESTÉTICA UNIFICADA PASO 2 (igual al Paso 1) */
+      .rep-doc-type {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 18px !important;
+        margin-bottom: 24px !important;
+      }
+      @media (max-width: 640px) {
+        .rep-doc-type { grid-template-columns: 1fr !important; }
+      }
+      .rep-doc-btn {
+        background: linear-gradient(155deg, rgba(22, 26, 38, 0.92), rgba(10, 12, 18, 0.96)) !important;
+        border: 1px solid rgba(0, 240, 255, 0.14) !important;
+        border-radius: 14px !important;
+        padding: 22px 20px !important;
+        color: #f4f7ff !important;
+        font-family: 'Orbitron', sans-serif !important;
+        font-size: clamp(1rem, 1.25vw, 1.18rem) !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.06em !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+        transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease !important;
+      }
+      .rep-doc-btn:hover {
+        border-color: rgba(0, 240, 255, 0.45) !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 18px rgba(0, 240, 255, 0.12) !important;
+        transform: translateY(-2px) !important;
+      }
+            .quote-panel[data-panel="2"] > .quote-panel__title,
+      .quote-panel[data-panel="2"] > .quote-panel__help {
+        text-align: center !important;
+      }
+      .quote-panel[data-panel="2"] > .quote-panel__help {
+        margin-bottom: 26px !important;
+      }
+      .rep-doc-btn.active {
+        border-color: rgba(0, 240, 255, 0.72) !important;
+        background: linear-gradient(155deg, rgba(0, 180, 255, 0.16), rgba(10, 16, 28, 0.96)) !important;
+        box-shadow: 0 12px 28px rgba(0, 200, 255, 0.18), inset 0 1px 0 rgba(0, 240, 255, 0.28) !important;
+        color: #f4f7ff !important;
+      }
+      .rep-doc-btn.active i {
+        color: #00f0ff !important;
+      }
+      .rep-doc-btn small {
+        display: block !important;
+        margin-top: 8px !important;
+        font-family: 'Rajdhani', sans-serif !important;
+        font-size: clamp(0.96rem, 1.1vw, 1.06rem) !important;
+        font-weight: 500 !important;
+        letter-spacing: 0.02em !important;
+        color: #c2cde2 !important;
+        opacity: 1 !important;
+      }
+      .rep-doc-btn.active small {
+        color: #bae6fd !important;
+      }
+
+      /* Secciones abiertas directamente sobre el formulario (sin cajas anidadas) */
+      .rep-block {
+        background: transparent !important;
+        border: none !important;
+        border-top: 1px solid rgba(0, 240, 255, 0.1) !important;
+        border-radius: 0 !important;
+        padding: 24px 0 8px !important;
+        margin-bottom: 18px !important;
+        box-shadow: none !important;
+      }
+
+      .rep-block__title {
+        color: #f4f7ff !important;
+        font-family: 'Rajdhani', sans-serif !important;
+        font-size: clamp(1.22rem, 1.45vw, 1.38rem) !important;
+        font-weight: 700 !important;
+        margin-bottom: 8px !important;
+      }
+      .rep-block__title i {
+        color: #00f0ff !important;
+      }
+      .rep-block__hint {
+        color: #9aa6be !important;
+        font-size: clamp(0.96rem, 1.1vw, 1.05rem) !important;
+        margin-bottom: 16px !important;
+      }
+
+      /* Inputs y etiquetas de Datos del cliente y Observaciones */
+      .rep-block .tool-field label {
+        color: #c8d4e8 !important;
+        font-family: 'Rajdhani', sans-serif !important;
+        font-size: 0.98rem !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.03em !important;
+        margin-bottom: 6px !important;
+        display: block !important;
+      }
+      .rep-block .tool-input,
+      #repDesc,
+      #genObservaciones {
+        background: rgba(12, 16, 26, 0.92) !important;
+        border: 1px solid rgba(0, 240, 255, 0.18) !important;
+        border-radius: 10px !important;
+        color: #f4f7ff !important;
+        font-family: 'Rajdhani', sans-serif !important;
+        font-size: 1.02rem !important;
+        padding: 11px 14px !important;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+      }
+      .rep-block .tool-input::placeholder,
+      #repDesc::placeholder,
+      #genObservaciones::placeholder {
+        color: #7d8ca8 !important;
+      }
+      .rep-block .tool-input:focus,
+      #repDesc:focus,
+      #genObservaciones:focus {
+        border-color: rgba(0, 240, 255, 0.65) !important;
+        box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.12) !important;
+        outline: none !important;
+      }
+
+      /* Filtros de equipo y botones Solo marcados / Limpiar (idénticos a los chips del Paso 1) */
+      .rep-pills {
+        gap: 12px 14px !important;
+        margin-top: 12px !important;
+      }
+      .rep-pill {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        font-size: 0.86rem !important;
+        padding: 9px 16px !important;
+        border-radius: 999px !important;
+        background: rgba(18, 22, 34, 0.88) !important;
+        border: 1px solid rgba(0, 240, 255, 0.16) !important;
+        color: #b8c4da !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22) !important;
+        transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
+      }
+      .rep-pill:hover {
+        transform: translateY(-1px) !important;
+        border-color: rgba(0, 240, 255, 0.45) !important;
+        background: rgba(0, 240, 255, 0.09) !important;
+        color: #f4f7ff !important;
+      }
+      .rep-pill.active {
+        background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(0, 255, 136, 0.14)) !important;
+        border-color: rgba(0, 240, 255, 0.72) !important;
+        color: #00f0ff !important;
+        box-shadow: 0 0 16px rgba(0, 240, 255, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+      }
+
+            /* Tinte rojo sutil para FACTURA cuando está bloqueada */
+      .rep-doc-btn--locked {
+        background: linear-gradient(155deg, rgba(255, 51, 85, 0.11), rgba(18, 12, 18, 0.96)) !important;
+        border-color: rgba(255, 51, 85, 0.34) !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 51, 85, 0.14) !important;
+      }
+      .rep-doc-btn--locked:hover {
+        border-color: rgba(255, 51, 85, 0.62) !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 18px rgba(255, 51, 85, 0.16) !important;
+      }
+      .rep-doc-btn--locked > i {
+        color: #ff5c77 !important;
+      }
+      [data-theme="light"] .rep-doc-btn--locked {
+        background: linear-gradient(155deg, rgba(220, 38, 38, 0.07), #ffffff) !important;
+        border-color: rgba(220, 38, 38, 0.3) !important;
+      }
+
+      /* Buscador y tarjetas de Trabajos y servicios (igual al Paso 1) */
+      .rep-search-bar {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        align-items: center !important;
+        gap: 10px !important;
+        margin: 8px auto 26px !important;
+      }
+      .rep-search-bar__field {
+        flex: 1 1 250px !important;
+        max-width: 360px !important;
+        margin: 0 !important;
+      }
+      .rep-block #repSearch,
+      #repSearch {
+        border-radius: 999px !important;
+        padding: 11px 96px 11px 46px !important;
+      }
+      /* Modales unificados con la estética del cotizador */
+      .pwd-modal {
+        background: linear-gradient(155deg, rgba(20, 24, 36, 0.97), rgba(10, 12, 18, 0.98)) !important;
+        border: 1px solid rgba(255, 51, 85, 0.48) !important;
+        border-radius: 16px !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(255, 51, 85, 0.16) !important;
+      }
+      .pwd-modal.pwd-modal--detail {
+        width: 96vw !important;
+        max-width: 1320px !important;
+        min-height: 86vh !important;
+        max-height: 93vh !important;
+        overflow: auto !important;
+        padding: 28px 32px !important;
+        border-color: rgba(0, 240, 255, 0.42) !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(0, 240, 255, 0.14) !important;
+      }
+
+      .pwd-modal--detail::before {
+        background: linear-gradient(90deg, transparent, #00f0ff, transparent) !important;
+      }
+      .pwd-modal--detail .pwd-modal__title {
+        color: #00f0ff !important;
+        text-shadow: 0 0 14px rgba(0, 240, 255, 0.35) !important;
+      }
+      .pwd-modal--detail .pwd-btn--primary {
+        background: linear-gradient(135deg, rgba(0, 240, 255, 0.18), rgba(0, 255, 136, 0.12)) !important;
+        border-color: rgba(0, 240, 255, 0.72) !important;
+        color: #00f0ff !important;
+      }
+      .pwd-modal--detail .pwd-btn--primary:hover:not(:disabled) {
+        background: #00f0ff !important;
+        color: #0a0c12 !important;
+        box-shadow: 0 0 22px rgba(0, 240, 255, 0.45) !important;
+      }
+      .rep-modal-item {
+        text-align: left !important;
+        padding: 16px !important;
+        margin-bottom: 14px !important;
+        border-radius: 12px !important;
+        background: rgba(12, 16, 26, 0.9) !important;
+        border: 1px solid rgba(0, 240, 255, 0.18) !important;
+      }
+      .rep-modal-item__head {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 10px !important;
+        margin-bottom: 8px !important;
+      }
+      .rep-modal-item__title {
+        color: #f4f7ff !important;
+        font-family: 'Rajdhani', sans-serif !important;
+        font-size: 1.08rem !important;
+        font-weight: 700 !important;
+      }
+              .jcdc-confirm-meta {
+        display: grid;
+        gap: 8px;
+        margin: 6px 0 14px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(12, 16, 26, 0.88);
+        border: 1px solid rgba(0, 240, 255, 0.2);
+        text-align: left;
+      }
+      .jcdc-confirm-meta > div {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        font-size: 0.94rem;
+      }
+      .jcdc-confirm-meta span {
+        color: #9aa6be;
+      }
+      .jcdc-confirm-meta strong {
+        color: #f4f7ff;
+      }
+      .jcdc-confirm-meta__total {
+        color: #00ff88 !important;
+        font-family: 'Share Tech Mono', monospace;
+      }
+      .jcdc-confirm {
+        width: min(92vw, 540px) !important;
+        max-width: 540px !important;
+        padding: 36px 34px 32px !important;
+      }
+      .jcdc-confirm-meta {
+        gap: 11px !important;
+        padding: 16px 18px !important;
+        margin: 10px 0 18px !important;
+      }
+      .jcdc-confirm-note {
+        margin: 0 0 26px !important;
+        font-size: 0.94rem;
+        line-height: 1.5;
+        color: #a8f0cf;
+      }
+      .jcdc-confirm__actions {
+        margin-top: 8px !important;
+        gap: 14px !important;
+      }
+
+            [data-theme="light"] .rep-total {
+        background: linear-gradient(155deg, rgba(16, 185, 129, 0.1), #ffffff) !important;
+        border-color: rgba(5, 150, 105, 0.45) !important;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08) !important;
+      }
+      [data-theme="light"] .rep-total__label {
+        color: #334155 !important;
+      }
+      [data-theme="light"] .rep-total__value {
+        color: #047857 !important;
+      }
+      [data-theme="light"] .jcdc-confirm-meta {
+        background: #f8fafc !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+      }
+      [data-theme="light"] .jcdc-confirm-meta span {
+        color: #475569 !important;
+      }
+      [data-theme="light"] .jcdc-confirm-meta strong {
+        color: #0f172a !important;
+      }
+      [data-theme="light"] .jcdc-confirm-meta__total {
+        color: #047857 !important;
+      }
+      [data-theme="light"] .jcdc-confirm-note {
+        color: #047857 !important;
+      }
+      [data-theme="light"] .jcdc-confirm-note i {
+        color: #059669 !important;
+      }
+
+            /* 🎨 ESTÉTICA UNIFICADA PASO 4 (Resumen, igual a Pasos 1, 2 y 3) */
+      .quote-panel[data-panel="4"] > .quote-panel__title,
+      .quote-panel[data-panel="4"] > .quote-panel__help {
+        text-align: center !important;
+      }
+      .quote-panel[data-panel="4"] > .quote-panel__help {
+        margin-bottom: 26px !important;
+      }
+      .quote-summary__client,
+      .quote-summary__row {
+        background: linear-gradient(155deg, rgba(22, 26, 38, 0.92), rgba(10, 12, 18, 0.96)) !important;
+        border: 1px solid rgba(0, 240, 255, 0.14) !important;
+        border-radius: 14px !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+      }
+      .quote-summary__client {
+        padding: 20px 22px !important;
+        margin-bottom: 16px !important;
+      }
+      .quote-summary__row {
+        padding: 16px 20px !important;
+        margin-bottom: 10px !important;
+      }
+      .quote-summary__totals {
+        background: linear-gradient(155deg, rgba(0, 255, 136, 0.1), rgba(10, 14, 18, 0.96)) !important;
+        border: 1px solid rgba(0, 255, 136, 0.5) !important;
+        border-radius: 14px !important;
+        padding: 22px !important;
+        margin-top: 18px !important;
+        box-shadow: 0 10px 26px rgba(0, 255, 136, 0.12), inset 0 1px 0 rgba(0, 255, 136, 0.18) !important;
+      }
+      .quote-summary__total-dop--main {
+        color: #00ff88 !important;
+        font-size: clamp(1.6rem, 2.4vw, 2.1rem) !important;
+        font-weight: 800 !important;
+      }
+
+            .quote-summary__client-head {
+        font-size: clamp(1.12rem, 1.35vw, 1.28rem) !important;
+        margin-bottom: 12px !important;
+      }
+      .quote-summary__client-head > span {
+        font-size: clamp(0.95rem, 1.1vw, 1.05rem) !important;
+        color: #9fb0cc !important;
+      }
+      .quote-summary__client-row {
+        font-size: clamp(1rem, 1.15vw, 1.12rem) !important;
+        padding: 6px 0 !important;
+      }
+      .quote-summary__client-row > span {
+        color: #9aa6be !important;
+      }
+      .quote-summary__row small {
+        display: block !important;
+        margin-top: 4px !important;
+        font-size: clamp(0.92rem, 1.05vw, 1.02rem) !important;
+        color: #9aa6be !important;
+      }
+      .quote-summary__totals-label {
+        font-size: clamp(0.98rem, 1.12vw, 1.08rem) !important;
+        letter-spacing: 0.08em !important;
+      }
+      .quote-summary__total-dop:not(.quote-summary__total-dop--main) {
+        font-size: clamp(0.96rem, 1.1vw, 1.06rem) !important;
+        color: #b8c4da !important;
+      }
+      .quote-cta__note {
+        font-size: clamp(0.98rem, 1.12vw, 1.08rem) !important;
+        line-height: 1.5 !important;
+        color: #b8c4da !important;
+      }
+      [data-theme="light"] .quote-summary__client-head > span,
+      [data-theme="light"] .quote-summary__client-row > span,
+      [data-theme="light"] .quote-summary__row small,
+      [data-theme="light"] .quote-summary__total-dop:not(.quote-summary__total-dop--main),
+      [data-theme="light"] .quote-cta__note {
+        color: #475569 !important;
+      }
+
+      [data-theme="light"] .quote-summary__client,
+      [data-theme="light"] .quote-summary__row {
+        background: #ffffff !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07) !important;
+      }
+      [data-theme="light"] .quote-summary__totals {
+        background: linear-gradient(155deg, rgba(16, 185, 129, 0.1), #ffffff) !important;
+        border-color: rgba(5, 150, 105, 0.45) !important;
+      }
+      [data-theme="light"] .quote-summary__total-dop--main {
+        color: #047857 !important;
+      }
+
+      .jcdc-confirm-note i {
+        color: #00ff88;
+        margin-right: 4px;
+      }
+
+      .rep-modal-item__qty {
+        font-family: 'Share Tech Mono', monospace !important;
+        font-size: 0.78rem !important;
+        color: #00f0ff !important;
+        background: rgba(0, 240, 255, 0.12) !important;
+        border: 1px solid rgba(0, 240, 255, 0.3) !important;
+        border-radius: 999px !important;
+        padding: 2px 10px !important;
+      }
+
+      #repDesmarcarTodoBtn:hover {
+        border-color: rgba(255, 51, 85, 0.55) !important;
+        background: rgba(255, 51, 85, 0.1) !important;
+        color: #ff6b84 !important;
+      }
+      .rep-problem[data-hidden="true"] {
+        display: none !important;
+      }
+      .acc-filters {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        align-items: center !important;
+        gap: 12px 14px !important;
+        margin: 18px auto 26px !important;
+        max-width: 960px !important;
+      }
+              /* Filtros del Paso 2 más compactos (el Paso 1 mantiene su tamaño) */
+      .quote-panel[data-panel="2"] .rep-pills,
+      .quote-panel[data-panel="2"] .acc-filters {
+        gap: 8px 10px !important;
+      }
+      .quote-panel[data-panel="2"] .rep-pill,
+      .quote-panel[data-panel="2"] .acc-filter {
+        font-family: 'Rajdhani', sans-serif !important;
+        font-size: 0.84rem !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.03em !important;
+        text-transform: none !important;
+        padding: 6px 12px !important;
+        gap: 6px !important;
+      }
+      .acc-chosen-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 2px;
+      }
+      .acc-chosen-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 0.74rem;
+        background: rgba(0, 255, 136, 0.12);
+        border: 1px solid rgba(0, 255, 136, 0.35);
+        color: #00ff88;
+      }
+      .acc-chosen-tag button {
+        background: none;
+        border: none;
+        color: inherit;
+        font-size: 0.9rem;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 2px;
+      }
+      [data-theme="light"] .acc-chosen-tag {
+        background: rgba(16, 185, 129, 0.14);
+        border-color: rgba(5, 150, 105, 0.4);
+        color: #047857;
+      }
+
+      .acc-filter {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        font-family: 'Orbitron', sans-serif !important;
+        font-size: 0.78rem !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.05em !important;
+        text-transform: uppercase !important;
+        padding: 10px 18px !important;
+        border-radius: 999px !important;
+        background: rgba(18, 22, 34, 0.88) !important;
+        border: 1px solid rgba(0, 240, 255, 0.16) !important;
+        color: #b8c4da !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22) !important;
+        cursor: pointer !important;
+        transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.2s ease !important;
+      }
+      .acc-filter:hover {
+        transform: translateY(-1px) !important;
+        border-color: rgba(0, 240, 255, 0.45) !important;
+        background: rgba(0, 240, 255, 0.09) !important;
+        color: #f4f7ff !important;
+      }
+      .acc-filter.active {
+        background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(0, 255, 136, 0.14)) !important;
+        border-color: rgba(0, 240, 255, 0.72) !important;
+        color: #00f0ff !important;
+        box-shadow: 0 0 16px rgba(0, 240, 255, 0.2) !important;
+      }
+      .rep-block #accSearch,
+      #accSearch {
+        border-radius: 999px !important;
+        padding: 11px 108px 11px 46px !important;
+      }
+      .acc-grid {
+        gap: 20px !important;
+        margin-top: 26px !important;
+      }
+      .acc-item {
+        background: linear-gradient(155deg, rgba(22, 26, 38, 0.92), rgba(10, 12, 18, 0.96)) !important;
+        border: 1px solid rgba(0, 240, 255, 0.14) !important;
+        border-radius: 14px !important;
+        padding: 20px !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+      }
+      .acc-item:hover {
+        border-color: rgba(0, 240, 255, 0.45) !important;
+        transform: translateY(-2px) !important;
+      }
+      .acc-item--on {
+        border-color: rgba(0, 255, 136, 0.65) !important;
+        background: linear-gradient(155deg, rgba(0, 255, 136, 0.09), rgba(10, 14, 18, 0.96)) !important;
+        box-shadow: 0 12px 28px rgba(0, 255, 136, 0.16), inset 0 1px 0 rgba(0, 255, 136, 0.2) !important;
+      }
+      /* Modo claro de accesorios (filtros + tarjetas) */
+      [data-theme="light"] .acc-filter {
+        background: #f1f5f9 !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        color: #334155 !important;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+      }
+      [data-theme="light"] .acc-filter:hover {
+        background: #e2e8f0 !important;
+        border-color: rgba(2, 132, 199, 0.45) !important;
+        color: #0f172a !important;
+      }
+      [data-theme="light"] .acc-filter.active {
+        background: rgba(2, 132, 199, 0.12) !important;
+        border-color: #0284c7 !important;
+        color: #0369a1 !important;
+        box-shadow: 0 4px 12px rgba(2, 132, 199, 0.14) !important;
+      }
+      [data-theme="light"] .acc-item {
+        background: #ffffff !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07) !important;
+      }
+      [data-theme="light"] .acc-item--on {
+        background: linear-gradient(155deg, rgba(16, 185, 129, 0.1), #ffffff) !important;
+        border-color: rgba(5, 150, 105, 0.55) !important;
+      }
+      [data-theme="light"] .acc-item__name {
+        color: #0f172a !important;
+      }
+      [data-theme="light"] .acc-item__price {
+        color: #0284c7 !important;
+      }
+      [data-theme="light"] .acc-item--on .acc-item__price {
+        color: #047857 !important;
+      }
+      [data-theme="light"] .acc-qty {
+        background: #f1f5f9 !important;
+        color: #475569 !important;
+      }
+      [data-theme="light"] .acc-item--on .acc-qty {
+        background: rgba(16, 185, 129, 0.14) !important;
+        color: #047857 !important;
+        border-color: rgba(5, 150, 105, 0.35) !important;
+      }
+      [data-theme="light"] .acc-variant {
+        background-color: #f8fafc !important;
+        color: #0f172a !important;
+        border-color: rgba(15, 23, 42, 0.18) !important;
+      }
+      [data-theme="light"] .acc-btn {
+        background: #f1f5f9 !important;
+        border-color: rgba(15, 23, 42, 0.16) !important;
+        color: #0f172a !important;
+      }
+
+      .rep-problem {
+        background: linear-gradient(155deg, rgba(22, 26, 38, 0.92), rgba(10, 12, 18, 0.96)) !important;
+        border: 1px solid rgba(0, 240, 255, 0.14) !important;
+        border-radius: 14px !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+        transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease !important;
+      }
+      .rep-problem:hover {
+        border-color: rgba(0, 240, 255, 0.45) !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 18px rgba(0, 240, 255, 0.12) !important;
+        transform: translateY(-2px) !important;
+      }
+      .rep-problem.checked {
+        border-color: rgba(0, 255, 136, 0.65) !important;
+        background: linear-gradient(155deg, rgba(0, 255, 136, 0.09), rgba(10, 14, 18, 0.96)) !important;
+        box-shadow: 0 12px 28px rgba(0, 255, 136, 0.16), inset 0 1px 0 rgba(0, 255, 136, 0.2) !important;
+      }
+      .rep-problem__name {
+        color: #f4f7ff !important;
+        font-family: 'Rajdhani', sans-serif !important;
+        font-weight: 700 !important;
+      }
+
+            /* Garantía y bloque de total estimado */
+      .rep-garantia__opts {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 10px 12px !important;
+        margin-top: 6px !important;
+      }
+      .rep-garantia-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        width: auto !important;
+        min-width: max-content !important;
+        white-space: nowrap !important;
+        background: rgba(18, 22, 34, 0.88) !important;
+        border: 1px solid rgba(0, 240, 255, 0.16) !important;
+        border-radius: 999px !important;
+        color: #c2cde2 !important;
+        font-family: 'Rajdhani', sans-serif !important;
+        font-size: 0.96rem !important;
+        font-weight: 600 !important;
+        line-height: 1.2 !important;
+        padding: 9px 16px !important;
+        cursor: pointer !important;
+        transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.2s ease !important;
+      }
+      .rep-garantia-btn:hover {
+        border-color: rgba(0, 240, 255, 0.45) !important;
+        color: #f4f7ff !important;
+        transform: translateY(-1px) !important;
+      }
+      .rep-garantia-btn.active {
+        background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(0, 255, 136, 0.14)) !important;
+        border-color: rgba(0, 240, 255, 0.72) !important;
+        color: #00f0ff !important;
+        box-shadow: 0 0 14px rgba(0, 240, 255, 0.18) !important;
+      }
+
+      .rep-total {
+        background: linear-gradient(155deg, rgba(0, 255, 136, 0.09), rgba(10, 14, 18, 0.96)) !important;
+        border: 1px solid rgba(0, 255, 136, 0.5) !important;
+        border-radius: 14px !important;
+        padding: 18px 22px !important;
+        box-shadow: 0 10px 26px rgba(0, 255, 136, 0.12), inset 0 1px 0 rgba(0, 255, 136, 0.18) !important;
+      }
+
+            /* Modo claro del Paso 2 */
+      [data-theme="light"] .rep-doc-btn,
+      [data-theme="light"] .rep-problem {
+        background: #ffffff !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        color: #0f172a !important;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07) !important;
+      }
+      [data-theme="light"] .rep-block {
+        background: transparent !important;
+        border: none !important;
+        border-top: 1px solid rgba(15, 23, 42, 0.1) !important;
+        box-shadow: none !important;
+      }
+
+      [data-theme="light"] .rep-doc-btn small,
+      [data-theme="light"] .rep-block__hint,
+      [data-theme="light"] .rep-block .tool-field label {
+        color: #475569 !important;
+      }
+      [data-theme="light"] .rep-block__title,
+      [data-theme="light"] .rep-problem__name {
+        color: #0f172a !important;
+      }
+      [data-theme="light"] .rep-block .tool-input,
+      [data-theme="light"] #repDesc,
+      [data-theme="light"] #genObservaciones {
+        background: #f8fafc !important;
+        border-color: rgba(15, 23, 42, 0.18) !important;
+        color: #0f172a !important;
+      }
+      [data-theme="light"] .rep-pill,
+      [data-theme="light"] .rep-garantia-btn {
+        background: #f1f5f9 !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        color: #334155 !important;
+      }
+      [data-theme="light"] .rep-pill.active,
+      [data-theme="light"] .rep-garantia-btn.active {
+        background: rgba(2, 132, 199, 0.12) !important;
+        border-color: #0284c7 !important;
+        color: #0369a1 !important;
+      }
+
       .svc-include-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
       .svc-include-list li {
         display: flex; gap: 10px; align-items: flex-start;
@@ -2487,6 +3834,280 @@ const QuoteWizard = {
         font-size: 0.7rem; color: var(--text-muted, #8b93a7);
         font-family: var(--font-mono, monospace);
       }
+
+      /* Paso 2 · Tarjetas de trabajos/servicios: nombre arriba, precio + (- qty +) abajo */
+      .rep-problems {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 14px !important;
+      }
+      @media (max-width: 768px) {
+        .rep-problems { grid-template-columns: 1fr !important; }
+      }
+      .rep-problem {
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
+        align-items: stretch !important;
+        gap: 14px !important;
+        padding: 16px 18px !important;
+      }
+      .rep-problem > label {
+        display: flex !important;
+        align-items: flex-start !important;
+        gap: 10px !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+      }
+      .rep-problem__name {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        font-size: clamp(1.12rem, 1.3vw, 1.28rem) !important;
+        line-height: 1.35 !important;
+        word-break: break-word !important;
+      }
+      .rep-problem > div[style*="display:inline-flex"] {
+        order: 3 !important;
+        align-self: flex-end !important;
+        margin-left: auto !important;
+      }
+      .rep-problem__price {
+        order: 2 !important;
+        align-self: flex-start !important;
+        font-size: clamp(1.22rem, 1.4vw, 1.38rem) !important;
+        font-weight: 800 !important;
+        line-height: 1.2 !important;
+      }
+      /* Fila inferior unificada (monto izq. / controles der.) */
+      .rep-problem::after {
+        content: '';
+        display: none;
+      }
+      .rep-problem__footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+        padding-top: 6px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+      }
+
+      /* MODO CLARO · Tarjetas de servicios (Paso 1) */
+      [data-theme="light"] .svc-card {
+        background: #ffffff !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07) !important;
+      }
+      [data-theme="light"] .svc-card:hover {
+        border-color: rgba(2, 132, 199, 0.45) !important;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12) !important;
+      }
+      [data-theme="light"] .svc-card.checked {
+        background: linear-gradient(145deg, rgba(16, 185, 129, 0.08), #ffffff) !important;
+        border-color: rgba(5, 150, 105, 0.55) !important;
+      }
+      [data-theme="light"] .svc-card__name { color: #0f172a !important; }
+      [data-theme="light"] .svc-card__desc { color: #475569 !important; }
+      [data-theme="light"] .svc-card__icon {
+        background: rgba(2, 132, 199, 0.08) !important;
+        border-color: rgba(2, 132, 199, 0.25) !important;
+        color: #0284c7 !important;
+      }
+      [data-theme="light"] .svc-card.checked .svc-card__icon {
+        background: rgba(5, 150, 105, 0.12) !important;
+        border-color: rgba(5, 150, 105, 0.45) !important;
+        color: #059669 !important;
+      }
+
+      /* Tipografía ampliada en todos los pasos del cotizador */
+      .quote-panel__title { font-size: clamp(1.4rem, 2.2vw, 1.9rem) !important; }
+      .quote-panel__help,
+      .rep-block__hint { font-size: clamp(1.05rem, 1.25vw, 1.2rem) !important; }
+      .rep-block__title { font-size: clamp(1.12rem, 1.4vw, 1.32rem) !important; }
+      .rep-pills,
+      .acc-filters {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        align-items: center !important;
+        gap: 10px !important;
+      }
+      .rep-pill,
+      .acc-filter { font-size: clamp(0.95rem, 1.1vw, 1.08rem) !important; }
+      .rep-problem__name { font-size: clamp(1.08rem, 1.28vw, 1.24rem) !important; line-height: 1.35 !important; }
+      .rep-problem__price { font-size: clamp(1.1rem, 1.3vw, 1.28rem) !important; font-weight: 700 !important; }
+      .quote-field__label,
+      .quote-field__rate,
+      .quote-field__val { font-size: clamp(1.06rem, 1.22vw, 1.22rem) !important; }
+      /* 🎨 ESTÉTICA UNIFICADA PASO 3 (Servicios adicionales, igual a Pasos 1 y 2) */
+      .quote-panel[data-panel="3"] > .quote-panel__title,
+      .quote-panel[data-panel="3"] > .quote-panel__help {
+        text-align: center !important;
+      }
+      .quote-panel[data-panel="3"] > .quote-panel__help {
+        margin-bottom: 26px !important;
+      }
+      .quote-options--extras {
+        display: grid !important;
+        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)) !important;
+        gap: 20px !important;
+        margin-bottom: 24px !important;
+      }
+      .quote-options--extras .quote-option {
+        position: relative !important;
+        display: grid !important;
+        grid-template-columns: 42px minmax(0, 1fr) !important;
+        grid-template-rows: auto auto !important;
+        column-gap: 14px !important;
+        row-gap: 6px !important;
+        align-items: center !important;
+        text-align: left !important;
+        padding: 22px !important;
+        border-radius: 14px !important;
+        background: linear-gradient(155deg, rgba(22, 26, 38, 0.92), rgba(10, 12, 18, 0.96)) !important;
+        border: 1px solid rgba(0, 240, 255, 0.14) !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+        cursor: pointer !important;
+        transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease !important;
+      }
+      .quote-options--extras .quote-option:hover {
+        border-color: rgba(0, 240, 255, 0.45) !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 18px rgba(0, 240, 255, 0.12) !important;
+        transform: translateY(-3px) !important;
+      }
+      .quote-options--extras .quote-option.checked {
+        border-color: rgba(0, 255, 136, 0.65) !important;
+        background: linear-gradient(155deg, rgba(0, 255, 136, 0.09), rgba(10, 14, 18, 0.96)) !important;
+        box-shadow: 0 12px 28px rgba(0, 255, 136, 0.16), inset 0 1px 0 rgba(0, 255, 136, 0.2) !important;
+      }
+      .quote-options--extras .quote-option.checked::after {
+        content: '\f00c';
+        font-family: 'Font Awesome 6 Free';
+        font-weight: 900;
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: rgba(0, 255, 136, 0.14);
+        border: 1px solid rgba(0, 255, 136, 0.35);
+        color: #00ff88;
+        font-size: 0.85rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .quote-options--extras .quote-option__icon {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        width: 42px !important;
+        height: 42px !important;
+        margin: 0 !important;
+        border-radius: 10px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: rgba(0, 240, 255, 0.06) !important;
+        border: 1px solid rgba(0, 240, 255, 0.22) !important;
+        color: #00f0ff !important;
+        font-size: 1.15rem !important;
+      }
+      .quote-options--extras .quote-option.checked .quote-option__icon {
+        background: rgba(0, 255, 136, 0.1) !important;
+        border-color: rgba(0, 255, 136, 0.4) !important;
+        color: #00ff88 !important;
+      }
+      .quote-option__name {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        padding-right: 28px !important;
+        font-family: 'Rajdhani', sans-serif !important;
+        font-size: clamp(1.18rem, 1.38vw, 1.32rem) !important;
+        font-weight: 700 !important;
+        color: #f4f7ff !important;
+        line-height: 1.25 !important;
+      }
+      .quote-option__price {
+        grid-column: 2 !important;
+        grid-row: 2 !important;
+        font-family: 'Share Tech Mono', monospace !important;
+        font-size: clamp(1rem, 1.15vw, 1.1rem) !important;
+        font-weight: 700 !important;
+        color: #00ff88 !important;
+      }
+      [data-theme="light"] .quote-options--extras .quote-option {
+        background: #ffffff !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07) !important;
+      }
+      [data-theme="light"] .quote-options--extras .quote-option__name {
+        color: #0f172a !important;
+      }
+      [data-theme="light"] .quote-options--extras .quote-option__price {
+        color: #059669 !important;
+      }
+
+      .quote-summary__label,
+      .quote-summary__value { font-size: clamp(1.05rem, 1.2vw, 1.2rem) !important; }
+      #repSearch { font-size: clamp(1rem, 1.15vw, 1.15rem) !important; padding: 11px 14px !important; }
+      [data-prob-qty] { font-size: 1.02rem !important; width: 60px !important; height: 34px !important; }
+      [data-prob-minus],
+      [data-prob-plus] { width: 34px !important; height: 34px !important; font-size: 1.15rem !important; }
+
+      /* MODO CLARO · Accesorios y Reparación (Paso 2) */
+      [data-theme="light"] .acc-item {
+        background: #ffffff;
+        border-color: rgba(15, 23, 42, 0.14);
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
+      }
+      [data-theme="light"] .acc-item__name { color: #0f172a; font-size: clamp(1.12rem, 1.3vw, 1.28rem); }
+      [data-theme="light"] .acc-item__price { color: #0284c7; font-size: clamp(1.14rem, 1.3vw, 1.28rem); }
+      [data-theme="light"] .acc-variant {
+        background-color: #f8fafc;
+        color: #0f172a;
+        border-color: rgba(15, 23, 42, 0.18);
+        font-size: 1rem;
+      }
+      [data-theme="light"] .acc-variant option { background: #ffffff; color: #0f172a; }
+      [data-theme="light"] .acc-btn {
+        background: #f1f5f9;
+        border-color: rgba(15, 23, 42, 0.16);
+        color: #0f172a;
+      }
+      [data-theme="light"] [data-prob-qty] {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border-color: rgba(15, 23, 42, 0.22) !important;
+      }
+
+      /* Monto abajo a la izquierda y (- / +) abajo a la derecha */
+      .rep-problem {
+        position: relative !important;
+        padding-bottom: 58px !important;
+      }
+      .rep-problem__price {
+        position: absolute !important;
+        left: 18px !important;
+        bottom: 16px !important;
+        margin: 0 !important;
+      }
+      .rep-problem > div[style*="display:inline-flex"] {
+        position: absolute !important;
+        right: 18px !important;
+        bottom: 14px !important;
+        order: unset !important;
+        margin-left: 0 !important;
+      }
+        .rep-problem { cursor: pointer !important; user-select: none; }
+      .rep-problem__price { pointer-events: none; }
+      [id*="cliente"] label, .rep-client label { font-size: clamp(0.95rem, 1.1vw, 1.08rem) !important; }
+      [id*="cliente"] input, [id*="cliente"] textarea { font-size: clamp(1.02rem, 1.15vw, 1.15rem) !important; }
+      [data-doc-type] strong, [data-doc-type] .title { font-size: clamp(1.22rem, 1.45vw, 1.42rem) !important; }
+      [data-doc-type] small, [data-doc-type] p { font-size: clamp(0.98rem, 1.12vw, 1.1rem) !important; }
+      textarea[id*="observ" i] { font-size: clamp(1.05rem, 1.2vw, 1.2rem) !important; line-height: 1.5 !important; }
     `;
     document.head.appendChild(s);
   },
@@ -2710,8 +4331,9 @@ const QuoteWizard = {
       let urgAmount = 0;
       if (urgentPct > 0) {
         urgAmount = Math.round(subtotalItems * urgentPct);
-        lines.push({ label: 'Entrega urgente', sub: '+' + (urgentPct * 100) + '%', value: urgAmount });
+        lines.push({ label: 'Entrega urgente', sub: '+' + Math.round(urgentPct * 100) + '%', value: urgAmount });
       }
+
 
       total = subtotalItems + extrasTotal + gAmount + urgAmount;
 
@@ -2757,8 +4379,9 @@ const QuoteWizard = {
       let urgAmount = 0;
       if (urgentPct > 0) {
         urgAmount = Math.round(baseRep * urgentPct);
-        lines.push({ label: 'Entrega urgente', sub: '+' + (urgentPct * 100) + '%', value: urgAmount });
+        lines.push({ label: 'Entrega urgente', sub: '+' + Math.round(urgentPct * 100) + '%', value: urgAmount });
       }
+
 
       total = baseRep + extrasTotal + gAmount + urgAmount;
       return { lines: lines, total: total };
@@ -2792,9 +4415,10 @@ const QuoteWizard = {
     const extrasDopFijos = {
       docs: 1500,
       certificate: 500,
-      onsite: (self.extrasDef.onsite && self.extrasDef.onsite.price) || 100,
+      onsite: 1000,
       training: 2500
     };
+
 
     let extrasTotalDOP = 0;
     let urgentPct = 0;
@@ -2820,8 +4444,9 @@ const QuoteWizard = {
     let urgAmountDOP = 0;
     if (urgentPct > 0) {
       urgAmountDOP = Math.round(subtotalDOP * urgentPct);
-      lines.push({ label: 'Entrega urgente', sub: '+' + (urgentPct * 100) + '%', value: urgAmountDOP });
+      lines.push({ label: 'Entrega urgente', sub: '+' + Math.round(urgentPct * 100) + '%', value: urgAmountDOP });
     }
+
 
     const totalDOP = subtotalDOP + extrasTotalDOP + gAmountDOP + urgAmountDOP;
 
@@ -2856,7 +4481,7 @@ const QuoteWizard = {
       chk.checked = true;
       row.classList.add('checked');
     }
-    if (subEl) subEl.textContent = 'RD$' + (precio * qty).toLocaleString('es-DO');
+    if (subEl) subEl.textContent = 'RD$' + precio.toLocaleString('es-DO');
     const badgeEl = row.querySelector('[data-prob-badge="' + problemaId + '"]');
     if (badgeEl) {
       const isChecked = !!(chk && chk.checked);
@@ -2885,11 +4510,12 @@ const QuoteWizard = {
       let itemsHtml = '';
       marcados.forEach(function (item) {
         const prevList = Array.isArray(rep.detallesPorProblema[item.id]) ? rep.detallesPorProblema[item.id] : [];
-        itemsHtml += '<div class="rep-modal-item" data-modal-prob="' + item.id + '" style="text-align:left;padding:12px;margin-bottom:10px;border-radius:8px;background:#0a0a0f;border:1px solid rgba(0,240,255,0.2);">';
-        itemsHtml += '  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">';
-        itemsHtml += '    <strong style="color:#fff;font-size:0.92rem;">' + item.label + ' <span style="color:#00f0ff;">(×' + item.qty + ')</span></strong>';
-        itemsHtml += '    <button type="button" class="pwd-btn pwd-btn--ghost" data-copy-general="' + item.id + '" style="padding:5px 10px;font-size:0.7rem;flex:0 0 auto;">Usar equipo general</button>';
+        itemsHtml += '<div class="rep-modal-item" data-modal-prob="' + item.id + '">';
+        itemsHtml += '  <div class="rep-modal-item__head">';
+        itemsHtml += '    <strong class="rep-modal-item__title">' + item.label + '</strong>';
+        itemsHtml += '    <span class="rep-modal-item__qty">×' + item.qty + '</span>';
         itemsHtml += '  </div>';
+
 
         const marcasPorServicio = {
           'instalacion-office': ['Microsoft 365 / Office', 'HP', 'Dell', 'Lenovo', 'ASUS', 'Acer', 'Apple', 'MSI', 'Toshiba', 'Samsung', 'Huawei'],
@@ -2906,8 +4532,81 @@ const QuoteWizard = {
         };
         const cfgProb = ((window.SOPORTE_CONFIG || {}).problemas || []).find(function (p) { return p.id === item.id; });
         const catKey = (cfgProb && cfgProb.cat) || rep.equipo || 'otro';
-        const fallbackMarcas = ((window.SOPORTE_CONFIG || {}).marcas || {})[catKey] || ['HP', 'Dell', 'Lenovo', 'Epson', 'Samsung', 'LG'];
-        const listaMarcas = marcasPorServicio[item.id] || fallbackMarcas;
+        const labelLower = (item.label || '').toLowerCase();
+        let marcasPorTexto = null;
+        if (/abanico|ventilador/.test(labelLower)) {
+          marcasPorTexto = [
+            'Sanyo', 'Lasko', 'Hunter', 'Hampton Bay', 'Harbor Breeze', 'Westinghouse',
+            'Frigidaire', 'Honeywell', 'Samurai', 'Oster', 'RCA', 'KDK', 'IMUSA',
+            'Black+Decker', 'NK', 'General Electric', 'Midea', 'Taurus', 'Bionaire',
+            'Holmes', 'Vornado', 'Fanimation', 'Monte Carlo', 'Kichler', 'Duracraft',
+            'Premier', 'Daewoo', 'Whirlpool', 'Sankey', 'Otra'
+          ];
+        } else if (/\btv\b|televisor|smart tv/.test(labelLower) || (/pantalla/.test(labelLower) && !/laptop/.test(labelLower))) {
+          marcasPorTexto = [
+            'Samsung', 'LG', 'Sony', 'TCL', 'Hisense', 'Roku', 'RCA', 'Panasonic',
+            'Philips', 'Vizio', 'Insignia', 'Aiwa', 'Sharp', 'Toshiba', 'JVC',
+            'Sankey', 'Premier', 'Hyundai', 'Daewoo', 'Kalley', 'Challenger',
+            'Onn', 'Element', 'Westinghouse', 'Sceptre', 'Xiaomi', 'Otra'
+          ];
+        } else if (/impresora|cabezal|tinta|almohadilla|ciss|l[aá]ser|fusor|rodillo|encoder/.test(labelLower)) {
+          marcasPorTexto = [
+            'Epson EcoTank', 'Epson WorkForce', 'Epson L-Series',
+            'Canon MegaTank', 'Canon PIXMA', 'Canon imageCLASS',
+            'HP Smart Tank', 'HP DeskJet', 'HP OfficeJet', 'HP LaserJet',
+            'Brother InkBenefit', 'Brother HL', 'Brother MFC', 'Brother DCP',
+            'Ricoh', 'Lexmark', 'Xerox', 'Kyocera', 'Konica Minolta', 'Sharp',
+            'Samsung', 'Pantum', 'OKI', 'Zebra', 'Bixolon', 'Star Micronics', '3nStar', 'Otra'
+          ];
+        } else if (/c[aá]mara|cctv|dvr|nvr|balun/.test(labelLower)) {
+          marcasPorTexto = [
+            'Hikvision', 'HiLook', 'Dahua', 'IMOU', 'EZVIZ', 'Uniview',
+            'TP-Link Tapo', 'TP-Link VIGI', 'Ubiquiti UniFi Protect', 'Axis', 'Bosch',
+            'Hanwha Wisenet', 'Reolink', 'Amcrest', 'Lorex', 'Swann', 'ZKTeco',
+            'Provision-ISR', 'Tiandy', 'Tuya Smart', 'Otra'
+          ];
+        } else if (/router|vlan|vpn|wifi|mesh|access point|switch|rack|patch|utp|cat6|red\b/.test(labelLower)) {
+          marcasPorTexto = [
+            'Cisco', 'MikroTik', 'Ubiquiti UniFi', 'Ubiquiti EdgeMAX',
+            'TP-Link', 'TP-Link Omada', 'TP-Link Deco',
+            'Fortinet FortiGate', 'Aruba', 'HPE', 'D-Link', 'Netgear', 'Linksys',
+            'ASUS', 'Tenda', 'Mercusys', 'Huawei', 'ZTE', 'Juniper', 'Ruckus',
+            'Cambium', 'Grandstream', 'Ruijie', 'Reyee', 'Nexxt', 'Panduit', 'Siemon', 'Otra'
+          ];
+        } else if (/\bnas\b|servidor|raid|proxmox|hyper-v|esxi/.test(labelLower)) {
+          marcasPorTexto = [
+            'Dell PowerEdge', 'HPE ProLiant', 'Lenovo ThinkSystem', 'Synology',
+            'QNAP', 'Asustor', 'TerraMaster', 'Western Digital My Cloud',
+            'Supermicro', 'IBM System x', 'Cisco UCS', 'Fujitsu', 'Intel NUC',
+            'Servidor ensamblado', 'Otra'
+          ];
+        } else if (/\bups\b|inversor|bater[ií]a.*ups|voltaje|regleta/.test(labelLower)) {
+          marcasPorTexto = [
+            'APC', 'CyberPower', 'Tripp Lite', 'Eaton', 'Forza', 'CDP',
+            'Koblenz', 'Sola Basic', 'Vica', 'Trace', 'Xantrex', 'Magnum Energy',
+            'OutBack Power', 'Victron Energy', 'Growatt', 'Deye', 'Must', 'Powest',
+            'Trojan', 'Interstate', 'LTH', 'Otra'
+          ];
+        } else if (/laptop|\bpc\b|disco|hdd|ssd|nvme|sata|caddy|ram|cmos|bios|uefi|cooler|ventilador|bocina|webcam|fuente|psu|gr[aá]fica|gpu|procesador|cpu|refrigeraci[oó]n|placa|motherboard|gabinete|teclado|bisagra|carga|windows|office|virus|correo|driver|software|nube|datos|pantalla.*laptop/.test(labelLower)) {
+          marcasPorTexto = [
+            'HP Pavilion', 'HP ProBook', 'HP EliteBook', 'HP Victus', 'HP Envy', 'HP Spectre', 'HP Omen', 'HP Stream',
+            'Dell Inspiron', 'Dell Latitude', 'Dell Vostro', 'Dell XPS', 'Dell Precision', 'Dell G-Series',
+            'Lenovo IdeaPad', 'Lenovo ThinkPad', 'Lenovo ThinkBook', 'Lenovo Legion', 'Lenovo Yoga', 'Lenovo LOQ',
+            'ASUS VivoBook', 'ASUS ZenBook', 'ASUS TUF', 'ASUS ROG', 'ASUS ExpertBook',
+            'Acer Aspire', 'Acer Nitro', 'Acer Swift', 'Acer TravelMate', 'Acer Predator',
+            'Apple MacBook Air', 'Apple MacBook Pro', 'Apple iMac', 'Apple Mac mini',
+            'MSI', 'Toshiba', 'Dynabook', 'Samsung Galaxy Book', 'Huawei MateBook',
+            'Microsoft Surface', 'LG Gram', 'Gateway', 'Chuwi', 'Gigabyte',
+            'Razer', 'Alienware', 'Intel', 'AMD', 'Kingston', 'Crucial',
+            'Western Digital', 'Seagate', 'SanDisk', 'ADATA', 'Corsair',
+            'PC ensamblada', 'Microsoft 365', 'Microsoft Office', 'Otra'
+          ];
+        }
+
+        const fallbackMarcas = ((window.SOPORTE_CONFIG || {}).marcas || {})[catKey] || ['HP', 'Dell', 'Lenovo', 'Epson', 'Samsung', 'LG', 'Otra'];
+        const listaMarcas = marcasPorTexto || marcasPorServicio[item.id] || fallbackMarcas;
+
+
         for (let i = 0; i < item.qty; i++) {
           const prev = prevList[i] || {};
           const mVal = (prev.marca || '').replace(/"/g, '&quot;');
@@ -2929,9 +4628,9 @@ const QuoteWizard = {
       });
 
       overlay.innerHTML =
-        '<div class="pwd-modal" role="dialog" aria-modal="true" style="width:96vw !important;max-width:1320px !important;min-height:86vh !important;max-height:93vh !important;overflow:auto;padding:28px 32px;border-radius:16px;">' +
-        '  <h3 class="pwd-modal__title">MARCA Y MODELO POR SERVICIO</h3>' +
-        '  <p class="pwd-modal__desc">Especifica en qué equipo se aplica cada trabajo seleccionado.</p>' +
+        '<div class="pwd-modal pwd-modal--detail" role="dialog" aria-modal="true">' +
+        '  <h3 class="pwd-modal__title">DETALLE DE EQUIPOS</h3>' +
+        '  <p class="pwd-modal__desc">Indica marca, modelo o referencia de cada trabajo marcado.</p>' +
         '  <div id="repModalItems">' + itemsHtml + '</div>' +
         '  <p class="pwd-modal__error" id="repModalError"></p>' +
         '  <div class="pwd-modal__actions">' +
@@ -3158,13 +4857,20 @@ const QuoteWizard = {
       ? window.JCDC_Plantillas.disponibles(this.extras)
       : [];
 
-    let msg = 'Se generará la <strong>' + tipoLabel + '</strong>.';
+    const calcConfirm = this.calculate();
+    const totalConfirm = Math.round(calcConfirm.total || 0);
+    const clienteConfirm = (rep ? (rep.cliente && rep.cliente.nombre) : (this.documento.cliente && this.documento.cliente.nombre)) || 'Cliente';
+
+    let msg = '<div class="jcdc-confirm-meta">';
+    msg += '  <div><span>Documento</span><strong>' + tipoLabel + '</strong></div>';
+    msg += '  <div><span>Cliente</span><strong>' + clienteConfirm + '</strong></div>';
+    msg += '  <div><span>Total estimado</span><strong class="jcdc-confirm-meta__total">RD$' + totalConfirm.toLocaleString('es-DO') + '</strong></div>';
     if (disponibles.length) {
-      msg += '<br><br>También se generará' + (disponibles.length === 1 ? '' : 'n') + ' <strong>' + disponibles.length + ' documento' + (disponibles.length === 1 ? '' : 's') + ' adicional' + (disponibles.length === 1 ? '' : 'es') + '</strong>.';
+      msg += '  <div><span>Adicionales</span><strong>' + disponibles.length + ' documento' + (disponibles.length === 1 ? '' : 's') + '</strong></div>';
     }
-    msg += '<br><br>Todo quedará guardado en el sistema con su <strong>código de verificación</strong>.';
-    msg += '<br><br><em style="color:var(--neon-green); font-size:0.85rem;">💡 Si necesitas este documento <strong>firmado y sellado</strong> por el encargado, podrás solicitarlo en el siguiente paso.</em>';
-    msg += '<br><br>¿Deseas continuar?';
+    msg += '</div>';
+    msg += '<p class="jcdc-confirm-note"><i class="fa-solid fa-stamp"></i> Se guardará con su <strong>código de verificación</strong>. En el siguiente paso podrás solicitarla firmada y sellada.</p>';
+
 
     return this._confirmar(msg, {
       titulo: 'Confirmar generación',
@@ -3469,6 +5175,7 @@ const QuoteWizard = {
     this.extras = {};
     this.reparacion = null;
     this.garantiaSeleccionada = 0;
+    this.garantiaElegida = false;
     this.diasValidez = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.documentos && window.SOPORTE_CONFIG.documentos.cotizacionValidezDias) || 15;
     this.documento = {
       tipoDoc: 'cotizacion',
@@ -3757,7 +5464,7 @@ const QuoteWizard = {
           diasValidez: rep ? rep.diasValidez : this.diasValidez,
           garantia: rep ? (rep.garantia || this.garantiaSeleccionada) : this.garantiaSeleccionada,
           cliente: rep ? JSON.parse(JSON.stringify(rep.cliente || {})) : JSON.parse(JSON.stringify(this.documento.cliente || {})),
-          equipo: rep ? rep.equipo : ((this.services[this.service] || {}).label || ''),
+          equipo: rep ? (rep.equipo && rep.equipo !== 'all' ? rep.equipo : ((this.services[this.service] || {}).label || 'Reparación Técnica')) : ((this.services[this.service] || {}).label || ''),
           marca: rep ? rep.marca : '',
           modelo: rep ? rep.modelo : '',
           descripcion: rep ? rep.descripcion : '',
@@ -3906,9 +5613,14 @@ const QuoteWizard = {
     }
 
     let equipoBlock = '';
-    if (rep && rep.equipo) {
-      const eq = window.SOPORTE_CONFIG.equipos.find(function (e) { return e.id === rep.equipo; });
-      const eqLabel = eq ? eq.label : rep.equipo;
+    if (rep) {
+      const eqList = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.equipos) || [];
+      const eq = eqList.find(function (e) { return e.id === rep.equipo; });
+      const servCfg = this.services[this.service] || {};
+      const servNombre = servCfg.label || 'Reparación Técnica';
+      const eqLabel = (eq && eq.label)
+        ? (servNombre + ' · ' + eq.label)
+        : servNombre;
       equipoBlock += '<div class="info-block">';
       equipoBlock += '  <div class="info-block__title">EQUIPO / SERVICIO</div>';
       equipoBlock += '  <div class="info-block__grid">';

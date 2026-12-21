@@ -744,7 +744,7 @@ const QuoteWizard = {
         var waMsg = encodeURIComponent(
           'Hola Julio C. Durán Casado, ' + saludo + '. Estoy intentando generar una cotización desde el cotizador de tu sitio web y el sistema me solicita un código de acceso temporal. ¿Podrías facilitármelo, por favor? Muchas gracias.'
         );
-        var wa = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || '10000000000';
+        var wa = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || '18296559913';
         window.open('https://wa.me/' + wa + '?text=' + waMsg, '_blank', 'noopener');
 
         const apiBase = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.apiBaseUrl) || 'https://jcdcapi.vercel.app';
@@ -1527,7 +1527,7 @@ const QuoteWizard = {
     html += '    <div class="tool-field"><label for="genClienteCedula">Cédula / RNC</label>';
     html += '      <input type="text" id="genClienteCedula" class="tool-input" placeholder="000-0000000-0" value="' + (cli.cedula || '') + '"></div>';
     html += '    <div class="tool-field"><label for="genClienteTelefono">Teléfono</label>';
-    html += '      <input type="tel" id="genClienteTelefono" class="tool-input" placeholder="809-000-0000" value="' + (cli.telefono || '') + '"></div>';
+    html += '      <input type="tel" id="genClienteTelefono" class="tool-input" placeholder="000-000-0000" value="' + (cli.telefono || '') + '"></div>';
     html += '    <div class="tool-field"><label for="genClienteEmail">Email</label>';
     html += '      <input type="email" id="genClienteEmail" class="tool-input" placeholder="cliente@email.com" value="' + (cli.email || '') + '"></div>';
     html += '  </div>';
@@ -1955,7 +1955,7 @@ const QuoteWizard = {
     html += '    <div class="tool-field"><label for="repCedula">Cédula / RNC</label>';
     html += '      <input type="text" id="repCedula" class="tool-input" placeholder="000-0000000-0"></div>';
     html += '    <div class="tool-field"><label for="repTelefono">Teléfono</label>';
-    html += '      <input type="tel" id="repTelefono" class="tool-input" placeholder="809-000-0000"></div>';
+    html += '      <input type="tel" id="repTelefono" class="tool-input" placeholder="000-000-0000"></div>';
     html += '    <div class="tool-field"><label for="repEmail">Email</label>';
     html += '      <input type="email" id="repEmail" class="tool-input" placeholder="cliente@email.com"></div>';
     html += '  </div>';

@@ -22,7 +22,7 @@ window.SOPORTE_CONFIG = {
   // ============================================
   rateDop: 60,
   apiBaseUrl: 'https://jcdcapi.vercel.app',
-  whatsapp: '10000000000',
+  whatsapp: '18296559913',
 
   // ============================================
   // GARANTÍA · Tramos y porcentaje sobre el total
@@ -135,10 +135,10 @@ window.SOPORTE_CONFIG = {
     { id: 'ciss-setup',       label: 'Instalación / purga sistema continuo (CISS)',          precio: 1500, cat: 'impresora', requiereDetallePorUnidad: true },
     { id: 'printer-setup',    label: 'Encendido, prueba y configuración de impresora',       precio: 1200, cat: 'impresora', requiereDetallePorUnidad: true },
     { id: 'patch-panel',      label: 'Ponchado / orden de patch panel',                    precio: 1500, cat: 'red',       requiereDetallePorUnidad: false },
-    { id: 'tv-mount',         label: 'Instalación / movimiento de TV en base',             precio: 1200, cat: 'pantallas', requiereDetallePorUnidad: true },
-    { id: 'fan-wall',         label: 'Instalación de abanico de pared',                    precio: 800,  cat: 'pantallas', requiereDetallePorUnidad: true },
-    { id: 'fan-ceiling',      label: 'Instalación de abanico de techo',                    precio: 1200, cat: 'pantallas', requiereDetallePorUnidad: true },
-    { id: 'fan-pedestal',     label: 'Armado / instalación de abanico de pedestal',        precio: 600,  cat: 'pantallas', requiereDetallePorUnidad: true }
+    { id: 'tv-mount',         label: 'Instalación / movimiento de TV en base',             precio: 1000, cat: 'pantallas', requiereDetallePorUnidad: true },
+    { id: 'fan-wall',         label: 'Armado / Instalación de abanico de pared',                    precio: 600,  cat: 'pantallas', requiereDetallePorUnidad: true },
+    { id: 'fan-ceiling',      label: 'Armado / Instalación de abanico de techo',                    precio: 1200, cat: 'pantallas', requiereDetallePorUnidad: true },
+    { id: 'fan-pedestal',     label: 'Armado / instalación de abanico de pedestal',        precio: 500,  cat: 'pantallas', requiereDetallePorUnidad: true }
   ],
 
   // ============================================

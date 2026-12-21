@@ -6,7 +6,7 @@
 
 (function () {
   const API = 'https://jcdcapi.vercel.app';
-  const WA_USER = 'jcdurancasado';
+  const WA_USER = 'ing.jcdurancasado';
   const STORAGE_KEY = 'jcdc_pagos';
   const OTP_TTL = 1200; // 20 min
 

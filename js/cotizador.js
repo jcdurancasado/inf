@@ -744,7 +744,7 @@ const QuoteWizard = {
         var waMsg = encodeURIComponent(
           'Hola Julio C. Durán Casado, ' + saludo + '. Estoy intentando generar una cotización desde el cotizador de tu sitio web y el sistema me solicita un código de acceso temporal. ¿Podrías facilitármelo, por favor? Muchas gracias.'
         );
-        var wa = String((window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || 'jcdurancasado').replace(/^@/, '');
+        var wa = String((window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || 'ing.jcdurancasado').replace(/^@/, '');
         window.open('https://wa.me/' + wa + '?text=' + waMsg, '_blank', 'noopener');
 
         const apiBase = (window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.apiBaseUrl) || 'https://jcdcapi.vercel.app';
@@ -3564,7 +3564,7 @@ const QuoteWizard = {
     }
     this.registrarDocumento();
     const txt = this.buildPlainText();
-    const wa = String((window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || 'jcdurancasado').replace(/^@/, '');
+    const wa = String((window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || 'ing.jcdurancasado').replace(/^@/, '');
     const url = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(txt);
     window.open(url, '_blank', 'noopener');
     if (typeof Toast !== 'undefined') Toast.show('Abriendo WhatsApp…', 'success', 1800);
@@ -3615,7 +3615,7 @@ const QuoteWizard = {
     const tipo = rep ? (rep.tipoDoc === 'factura' ? 'Factura' : 'Cotización') : (doc.tipoDoc === 'factura' ? 'Factura' : 'Cotización');
 
     const msg = `Hola Julio C. Durán Casado, acabo de generar la ${tipo} *${num}* (VC: ${vc}) a nombre de *${cliente}*. Necesito que la misma sea firmada y sellada por el encargado. ¡Gracias!`;
-    const wa = String((window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || 'jcdurancasado').replace(/^@/, '');
+    const wa = String((window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.whatsapp) || 'ing.jcdurancasado').replace(/^@/, '');
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`, '_blank');
     
     if (typeof Toast !== 'undefined') Toast.show('Abriendo WhatsApp…', 'success', 1800);

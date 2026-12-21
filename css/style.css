@@ -1381,18 +1381,18 @@ ul { list-style: none; }
 
 .payments__group-title {
   font-family: var(--font-display);
-  font-size: 0.82rem;
+  font-size: clamp(0.95rem, 1.1vw, 1.1rem);
   font-weight: 700;
   color: var(--neon-cyan);
-  letter-spacing: 0.15em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .payments__group-count {
   font-family: var(--font-mono);
-  font-size: 0.65rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
-  padding: 0.15rem 0.6rem;
+  padding: 0.2rem 0.7rem;
   border: 1px solid var(--border-subtle);
   border-radius: 100px;
   background: rgba(0,240,255,0.03);
@@ -1405,9 +1405,11 @@ ul { list-style: none; }
   display: grid;
   gap: 0.75rem;
 }
-.payments__grid--national      { grid-template-columns: repeat(6, 1fr); }
-.payments__grid--electronic    { grid-template-columns: repeat(6, 1fr); }
-.payments__grid--international { grid-template-columns: repeat(6, 1fr); }
+.payments__grid--national,
+.payments__grid--electronic,
+.payments__grid--international {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
 
 /* TARJETA compacta */
 .pay-card {
@@ -1495,11 +1497,11 @@ ul { list-style: none; }
 
 .pay-card__name {
   font-family: var(--font-display);
-  font-size: 0.72rem;
+  font-size: clamp(0.84rem, 0.95vw, 0.96rem);
   font-weight: 700;
   color: var(--text-primary);
   letter-spacing: 0.02em;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 /* COLORES DE MARCA OFICIALES */
@@ -1517,47 +1519,49 @@ ul { list-style: none; }
 
 /* RESPONSIVE */
 @media (max-width: 900px) {
-  .payments__grid--national      { grid-template-columns: repeat(3, 1fr); }
-  .payments__grid--electronic    { grid-template-columns: repeat(3, 1fr); }
-  .payments__grid--international { grid-template-columns: repeat(3, 1fr); }
+  .payments__grid--national,
+  .payments__grid--electronic,
+  .payments__grid--international {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 768px) {
   .payments { padding: var(--space-lg) 0; }
   .payments__group { margin-bottom: var(--space-md); }
-  .payments__group-title { font-size: 0.75rem; }
+  .payments__group-title { font-size: 0.9rem; }
 
   .pay-card {
-    padding: var(--space-sm) 0.4rem;
-    min-height: 105px;
-    gap: 0.4rem;
+    padding: var(--space-sm) 0.45rem;
+    min-height: 112px;
+    gap: 0.45rem;
   }
   .pay-card__logo {
     width: 46px;
     height: 46px;
     padding: 6px;
   }
-  .pay-card__name { font-size: 0.68rem; }
+  .pay-card__name { font-size: 0.82rem; }
 }
 
 @media (max-width: 480px) {
   .payments__grid--national,
   .payments__grid--electronic,
   .payments__grid--international {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.5rem;
   }
   .payments__group-count { display: none; }
   .pay-card {
-    padding: 0.75rem 0.25rem 0.6rem;
-    min-height: 100px;
+    padding: 0.75rem 0.3rem 0.65rem;
+    min-height: 106px;
   }
   .pay-card__logo {
     width: 42px;
     height: 42px;
     padding: 6px;
   }
-  .pay-card__name { font-size: 0.62rem; }
+  .pay-card__name { font-size: 0.76rem; }
 }
 
 .pay-float {
@@ -12239,7 +12243,7 @@ body:has(.pwd-overlay) .cursor-ring {
   padding: var(--space-md) var(--space-lg);
   text-align: center;
   font-family: var(--font-mono);
-  font-size: 0.85rem;
+  font-size: clamp(0.95rem, 1.05vw, 1.05rem);
   letter-spacing: 0.05em;
   border-radius: var(--radius-md);
   border: 1.5px solid var(--border-medium);
@@ -12275,7 +12279,7 @@ body:has(.pwd-overlay) .cursor-ring {
 }
 .pagos-bloque__titulo {
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: clamp(1.2rem, 1.8vw, 1.5rem);
   font-weight: 700;
   color: var(--neon-cyan);
   letter-spacing: 0.1em;
@@ -12334,10 +12338,15 @@ body:has(.pwd-overlay) .cursor-ring {
 }
 .pago-card__nombre {
   font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: clamp(0.95rem, 1.08vw, 1.1rem);
   font-weight: 700;
   color: var(--accent, var(--neon-cyan));
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .pago-card__datos {
@@ -12350,14 +12359,14 @@ body:has(.pwd-overlay) .cursor-ring {
   display: flex;
   justify-content: space-between;
   gap: var(--space-md);
-  padding: 0.35rem 0;
+  padding: 0.5rem 0;
   border-bottom: 1px dashed var(--border-subtle);
-  font-size: 0.82rem;
+  font-size: clamp(1.08rem, 1.2vw, 1.22rem);
 }
 .pago-card__row:last-child { border-bottom: none; }
 .pago-card__row span {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: clamp(0.88rem, 1vw, 1rem);
   color: var(--text-muted);
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -12375,9 +12384,9 @@ body:has(.pwd-overlay) .cursor-ring {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.75rem 1.2rem;
+  padding: 0.85rem 1.25rem;
   font-family: var(--font-display);
-  font-size: 0.75rem;
+  font-size: clamp(0.86rem, 0.95vw, 0.95rem);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -12427,6 +12436,11 @@ body:has(.pwd-overlay) .cursor-ring {
 @media (max-width: 640px) {
   .pagos-grid { grid-template-columns: 1fr; }
   .pago-card { padding: var(--space-md); }
+  .pagos-bloque__titulo { font-size: 1.15rem; }
+  .pago-card__nombre { font-size: 1rem; white-space: nowrap; }
+  .pago-card__row { font-size: 1.08rem; }
+  .pago-card__row span { font-size: 0.9rem; }
+  .pago-card__btn { font-size: 0.92rem; }
   .pagos-acciones { flex-direction: column; }
   .pagos-acciones .cyber-btn { width: 100%; justify-content: center; }
 }

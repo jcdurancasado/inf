@@ -22,7 +22,7 @@ window.SOPORTE_CONFIG = {
   // ============================================
   rateDop: 60,
   apiBaseUrl: 'https://jcdcapi.vercel.app',
-  whatsapp: 'jcdurancasado',
+  whatsapp: 'ing.jcdurancasado',
 
   // ============================================
   // GARANTÍA · Tramos y porcentaje sobre el total

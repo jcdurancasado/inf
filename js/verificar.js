@@ -852,7 +852,18 @@
       '</div></div>' + clienteBlock + equipoBlock +
       '<div class="info-block"><div class="info-block__title">INFORMACIÓN DEL DOCUMENTO</div><div class="info-block__grid">' +
       '<div class="ii"><span>Fecha de emisión</span><strong>' + (s.fechaEmision || '—') + '</strong></div>' +
-      '<div class="ii"><span>' + (isFactura ? 'Estado' : 'Válida hasta') + '</span><strong style="color:' + (isFactura ? colorDoc : '#111') + ';">' + (isFactura ? (esPagada ? '✓ PAGADA' : '✗ NO PAGADA') : ((s.fechaVencimiento || '—') + ' (' + (s.diasValidez || 7) + ' días)')) + '</strong></div>' +
+      '<div class="ii"><span>' + (isFactura ? 'Estado' : 'Válida hasta') + '</span><strong style="color:' + (isFactura ? colorDoc : '#111') + ';">' + (isFactura ? (esPagada ? '✓ PAGADA' : '✗ NO PAGADA') : ((function () {
+        var diasV = parseInt(s.diasValidez, 10) || (docCfg && docCfg.cotizacionValidezDias) || 15;
+        if (s.fechaVencimiento) return s.fechaVencimiento + ' (' + diasV + ' días)';
+        if (s.fechaEmision) {
+          var dv = new Date(String(s.fechaEmision).slice(0, 10) + 'T12:00:00');
+          if (!isNaN(dv.getTime())) {
+            dv.setDate(dv.getDate() + diasV);
+            return dv.toISOString().slice(0, 10) + ' (' + diasV + ' días)';
+          }
+        }
+        return '— (' + diasV + ' días)';
+      })())) + '</strong></div>' +
       '</div></div>' +
       '<div class="section-title">Detalle del servicio</div>' +
       '<table><thead><tr><th>Descripción</th><th>Monto (DOP)</th></tr></thead><tbody>' +

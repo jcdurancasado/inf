@@ -276,16 +276,38 @@ const QuoteWizard = {
 
 
     let html = '';
-    // ✅ Ordenar servicios por campo "order" (fallback: 999 al final)
+    function esServicioExclusivo(s) {
+      return /puesta a punto/i.test(String((s && s.label) || '')) || !!(s && s._jcdcExclusivo);
+    }
+    Object.keys(svcs).forEach(function (id) {
+      if (esServicioExclusivo(svcs[id]) && !svcs[id]._jcdcExclusivo) {
+        svcs[id]._jcdcExclusivo = true;
+        svcs[id].label = 'Instalación de Equipos de Oficina y Red';
+        svcs[id].desc = 'PCs, Office, impresoras, WiFi y red local';
+      }
+      if (id === 'reparacion' && svcs[id]) {
+        svcs[id].desc = 'Reparación, instalación y configuración de PC, impresoras y redes';
+      }
+    });
+
+
+    // ✅ Exclusivo primero; el resto mantiene su campo "order" (fallback: 999 al final)
     const orderedIds = Object.keys(svcs).sort(function (a, b) {
+      const ea = esServicioExclusivo(svcs[a]) ? 0 : 1;
+      const eb = esServicioExclusivo(svcs[b]) ? 0 : 1;
+      if (ea !== eb) return ea - eb;
       const oa = (svcs[a].order !== undefined) ? svcs[a].order : 999;
       const ob = (svcs[b].order !== undefined) ? svcs[b].order : 999;
       return oa - ob;
     });
     orderedIds.forEach(function (id) {
       const s = svcs[id];
-      html += '<label class="svc-card" data-service="' + id + '" data-category="' + (s.category || 'otros') + '">';
+      const excl = esServicioExclusivo(s);
+      html += '<label class="svc-card' + (excl ? ' svc-card--exclusive' : '') + '" data-service="' + id + '" data-category="' + (s.category || 'otros') + '">';
       html += '  <input type="radio" name="service" value="' + id + '" style="display:none;">';
+      if (excl) {
+        html += '  <span class="svc-card__badge"><i class="fa-solid fa-star"></i> SERVICIO EXCLUSIVO</span>';
+      }
       html += '  <div class="svc-card__head">';
       html += '    <span class="svc-card__icon"><i class="fa-solid ' + (s.icon || 'fa-circle') + '"></i></span>';
       html += '    <span class="svc-card__name">' + s.label + '</span>';
@@ -293,6 +315,7 @@ const QuoteWizard = {
       html += '  <span class="svc-card__desc">' + (s.desc || '') + '</span>';
       html += '</label>';
     });
+
 
     host.innerHTML = html;
     host.className = 'svc-cards-grid'; // ✅ Forzamos al contenedor a ser la cuadrícula
@@ -332,12 +355,33 @@ const QuoteWizard = {
 
   _aplicarFiltrosExtras(serviceId) {
     if (!this.extrasDef) return;
+    const esWebExtra = /web/i.test(String(serviceId || ''));
+    const esExclExtra = !!(QuoteWizard.services[serviceId] && QuoteWizard.services[serviceId]._jcdcExclusivo);
+    const permitirCloud = esWebExtra || esExclExtra;
+    const extrasLocales = {
+      respaldo_cloud: { label: 'Configuración de respaldo en la nube', price: 1200, onlyFor: permitirCloud ? ['support', 'red', 'audit', serviceId] : ['support', 'red', 'audit'] },
+      monitoreo_247:  { label: 'Alertas y monitoreo continuo 24/7',    price: 1800, onlyFor: ['support', 'red', 'audit'] }
+    };
+    if (QuoteWizard.extrasDef.respaldo_cloud && permitirCloud) {
+      QuoteWizard.extrasDef.respaldo_cloud.onlyFor = extrasLocales.respaldo_cloud.onlyFor;
+    }
+
+
+    Object.keys(extrasLocales).forEach(function (k) {
+      if (!QuoteWizard.extrasDef[k]) QuoteWizard.extrasDef[k] = extrasLocales[k];
+    });
+
     document.querySelectorAll('[data-extra]').forEach(function (opt) {
       const key = opt.dataset.extra;
       const def = QuoteWizard.extrasDef[key];
       if (!def) return;
       const excl = def.excludes || [];
-      const hidden = (excl.indexOf(serviceId) !== -1) || (serviceId === 'accesorios' && key === 'training');
+      const onlyFor = def.onlyFor || null;
+      const hidden = (excl.indexOf(serviceId) !== -1)
+        || (onlyFor && onlyFor.indexOf(serviceId) === -1)
+        || (serviceId === 'accesorios' && key === 'training')
+        || (serviceId === 'support' && key === 'onsite')
+        || (serviceId === 'training' && key === 'training');
 
       const nameEl = opt.querySelector('.quote-option__name');
       if (nameEl) {
@@ -352,13 +396,63 @@ const QuoteWizard = {
           else if (key === 'certificate') nameEl.textContent = 'Certificado de reparación y garantía';
           else if (key === 'onsite') nameEl.textContent = 'Visita técnica presencial (cobro único)';
           else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (serviceId === 'support') {
+          if (key === 'docs') nameEl.textContent = 'Documentación de red e inventario mensual';
+          else if (key === 'certificate') nameEl.textContent = 'Constancia de cobertura y SLA';
+          else if (key === 'training') nameEl.textContent = 'Inducción al equipo en uso de soporte (4h)';
+          else if (key === 'urgent') nameEl.textContent = 'Activación prioritaria (< 48h)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (serviceId === 'training') {
+          if (key === 'docs') nameEl.textContent = 'Material y guías prácticas en PDF';
+          else if (key === 'certificate') nameEl.textContent = 'Certificado oficial de participación';
+          else if (key === 'onsite') nameEl.textContent = 'Modalidad presencial en sitio (traslado único)';
+          else if (key === 'urgent') nameEl.textContent = 'Inicio intensivo / prioritario (< 1 semana)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (serviceId === 'red') {
+          if (key === 'docs') nameEl.textContent = 'Plano lógico, direccionamiento IP y VLANs';
+          else if (key === 'certificate') nameEl.textContent = 'Certificado de implementación y pruebas de red';
+          else if (key === 'training') nameEl.textContent = 'Capacitación operativa de red (4h)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (serviceId === 'audit') {
+          if (key === 'docs') nameEl.textContent = 'Informe ejecutivo de hallazgos y remediación';
+          else if (key === 'certificate') nameEl.textContent = 'Constancia de auditoría y hardening';
+          else if (key === 'training') nameEl.textContent = 'Charla de concientización en seguridad (4h)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (/cctv/i.test(String(serviceId || ''))) {
+          if (key === 'docs') nameEl.textContent = 'Plano de ubicación de cámaras, IPs y accesos';
+          else if (key === 'certificate') nameEl.textContent = 'Certificado de instalación y pruebas de grabación';
+          else if (key === 'onsite') nameEl.textContent = 'Levantamiento técnico previo en sitio (cobro único)';
+          else if (key === 'training') nameEl.textContent = 'Inducción en uso de NVR y app móvil (4h)';
+          else if (key === 'urgent') nameEl.textContent = 'Instalación prioritaria (< 1 semana)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (/web/i.test(String(serviceId || ''))) {
+          if (key === 'docs') nameEl.textContent = 'Manual de administración, accesos y arquitectura web';
+          else if (key === 'certificate') nameEl.textContent = 'Constancia de entrega, dominio y publicación SSL';
+          else if (key === 'onsite') nameEl.textContent = 'Reunión presencial de levantamiento (cobro único)';
+          else if (key === 'training') nameEl.textContent = 'Capacitación en gestión de contenido web (4h)';
+          else if (key === 'respaldo_cloud') nameEl.textContent = 'Respaldos automáticos externos (sitio y BD)';
+          else if (key === 'urgent') nameEl.textContent = 'Publicación prioritaria (< 1 semana)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (QuoteWizard.services[serviceId] && QuoteWizard.services[serviceId]._jcdcExclusivo) {
+          if (key === 'docs') nameEl.textContent = 'Inventario de equipos, IPs y accesos de oficina';
+          else if (key === 'certificate') nameEl.textContent = 'Acta de instalación y entrega operativa';
+          else if (key === 'onsite') nameEl.textContent = 'Levantamiento previo en oficina (cobro único)';
+          else if (key === 'training') nameEl.textContent = 'Inducción básica al personal de oficina (4h)';
+          else if (key === 'respaldo_cloud') nameEl.textContent = 'Respaldo en la nube de carpetas de oficina';
+          else if (key === 'urgent') nameEl.textContent = 'Instalación prioritaria (< 1 semana)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
         } else {
           nameEl.textContent = nameEl.dataset.baseLabel;
         }
+
+
+
+
       }
 
-      opt.style.display = hidden ? 'none' : '';
 
+      opt.dataset.hidden = hidden ? 'true' : 'false';
+      opt.style.display = hidden ? 'none' : '';
       if (hidden) {
         const input = opt.querySelector('input');
         if (input && input.checked) {
@@ -1279,7 +1373,7 @@ const QuoteWizard = {
     this.values = {};
     const cfg = this.services[this.service];
     if (!cfg || !cfg.fields) return;
-    cfg.fields.forEach(function (f) { this.values[f.id] = f.default; }.bind(this));
+    cfg.fields.forEach(function (f) { this.values[f.id] = 0; }.bind(this));
   },
 
   renderStepIndicator() {
@@ -1404,6 +1498,59 @@ const QuoteWizard = {
           return;
         }
       }
+      if (!esRep && this.service !== 'accesorios') {
+        const selfNext = this;
+        const cfgStd = this.services[this.service] || {};
+        const fieldsStd = cfgStd.fields || [];
+        const tieneBase = (cfgStd.base || 0) > 0;
+        const totalSeleccionado = fieldsStd.reduce(function (sum, f) {
+          return sum + (parseInt(selfNext.values[f.id], 10) || 0);
+        }, 0);
+        const calcStd = this.calculate();
+        if (this.service === 'training') {
+          const estVal = parseInt(this.values.students || this.values.estudiantes || 0, 10) || 0;
+          const hrsVal = parseInt(this.values.hours || this.values.horas || 0, 10) || 0;
+          const tieneCampoEst = fieldsStd.some(function (f) { return f.id === 'students' || f.id === 'estudiantes'; });
+          const tieneCampoHrs = fieldsStd.some(function (f) { return f.id === 'hours' || f.id === 'horas'; });
+          if ((tieneCampoEst && estVal <= 0) || (tieneCampoHrs && hrsVal <= 0) || (!tieneCampoEst && !tieneCampoHrs && totalSeleccionado <= 0)) {
+            if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 estudiante y 1 hora para la capacitación', 'warning', 2600);
+            const firstField = document.querySelector('.quote-field');
+            if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+          }
+        }
+                const esCctvNext = /cctv/i.test(String(this.service || '')) || /cctv/i.test(String(cfgStd.label || ''));
+        if (esCctvNext) {
+          const campoCam = fieldsStd.find(function (f) { return /cam/i.test(f.id) || /c[aá]mara/i.test(f.label || ''); });
+          const cantCam = campoCam ? (parseInt(this.values[campoCam.id], 10) || 0) : totalSeleccionado;
+          if (cantCam <= 0) {
+            if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 cámara IP para continuar', 'warning', 2600);
+            const firstField = document.querySelector('.quote-field');
+            if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+          }
+        }
+        const esWebNext = /web/i.test(String(this.service || '')) || /web/i.test(String(cfgStd.label || ''));
+        if (esWebNext) {
+          const campoPag = fieldsStd.find(function (f) { return /pag|pantalla/i.test(f.id) || /p[aá]gina|pantalla/i.test(f.label || ''); });
+          const cantPag = campoPag ? (parseInt(this.values[campoPag.id], 10) || 0) : totalSeleccionado;
+          if (cantPag <= 0) {
+            if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 página o pantalla para continuar', 'warning', 2600);
+            const firstField = document.querySelector('.quote-field');
+            if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+          }
+        }
+
+        if ((!tieneBase && fieldsStd.length > 0 && totalSeleccionado <= 0) || !calcStd || (calcStd.total || 0) <= 0) {
+          if (typeof Toast !== 'undefined') Toast.show('Selecciona al menos una cantidad mayor a 0 en el alcance', 'warning', 2600);
+          const firstField = document.querySelector('.quote-field');
+          if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+
+      }
+
 
     }
 
@@ -1449,9 +1596,117 @@ const QuoteWizard = {
 
     this._svcInjectStyles();
 
+    if (this.service === 'support' && cfg.fields && !cfg._jcdcSupportEnhanced) {
+      cfg._jcdcSupportEnhanced = true;
+      const extrasSoporte = [
+        { id: 'servidores', label: 'Servidores / NAS administrados', hint: 'Monitoreo, actualizaciones y respaldo de servidores físicos o virtuales', unit: 25, unitLabel: '$25 por servidor/mes', min: 0, max: 20, default: 0 },
+        { id: 'sedes', label: 'Sedes o sucursales adicionales', hint: 'Enlace VPN, router principal y red WiFi por oficina extra', unit: 20, unitLabel: '$20 por sede/mes', min: 0, max: 10, default: 0 },
+        { id: 'visitas_mes', label: 'Visitas presenciales programadas / mes', hint: 'Mantenimiento preventivo en sitio dentro del horario laboral', unit: 15, unitLabel: '$15 por visita/mes', min: 0, max: 12, default: 0 },
+        { id: 'guardia_ext', label: 'Cobertura extendida / fines de semana (bloques)', hint: 'Atención prioritaria fuera de horario laboral (4 horas por bloque al mes)', unit: 25, unitLabel: '$25 por bloque/mes', min: 0, max: 8, default: 0 }
+      ];
+      extrasSoporte.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = ef.default;
+        }
+      }.bind(this));
+    }
+    if (this.service === 'training' && cfg.fields && !cfg._jcdcTrainingEnhanced) {
+      cfg._jcdcTrainingEnhanced = true;
+      const extrasCurso = [
+        { id: 'laboratorios', label: 'Laboratorios prácticos guiados', hint: 'Topologías en Packet Tracer, GNS3, máquinas virtuales o práctica en equipos', unit: 18, unitLabel: '$18 por laboratorio', min: 0, max: 20, default: 0 },
+        { id: 'evaluaciones', label: 'Evaluaciones prácticas y revisión', hint: 'Exámenes teóricos/prácticos con calificación y retroalimentación individual', unit: 10, unitLabel: '$10 por evaluación', min: 0, max: 12, default: 0 }
+      ];
+      extrasCurso.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+    const esCctvIp = /cctv/i.test(String(this.service || '')) || /cctv/i.test(String(cfg.label || ''));
+    if (esCctvIp && cfg.fields && !cfg._jcdcCctvEnhanced) {
+      cfg._jcdcCctvEnhanced = true;
+      cfg.baseLabel = 'Base (cableado inicial + configuración NVR · mano de obra)';
+      const extrasCctv = [
+        { id: 'tiradas_utp_cctv', label: 'Canalización / tubería EMT o PVC adicional (tramo de 3 m)', hint: 'Mano de obra y fijación para exteriores o recorridos mayores a 20 m por cámara', unit: 15, unitLabel: '$15 por tramo', min: 0, max: 30, default: 0 },
+        { id: 'caja_estanca_cctv', label: 'Caja de paso estanca impermeable (por cámara exterior)', hint: 'Sellado de conectores RJ45 contra lluvia, humedad y polvo', unit: 12, unitLabel: '$12 por caja', min: 0, max: 24, default: 0 },
+        { id: 'altura_cctv', label: 'Montaje en altura (más de 3.5 m · fachada o poste)', hint: 'Trabajo adicional con escalera extensible y anclaje reforzado por punto', unit: 20, unitLabel: '$20 por punto', min: 0, max: 16, default: 0 },
+        { id: 'switch_poe_cctv', label: 'Switch PoE / inyector PoE configurado', hint: 'Integración energética y segmentación VLAN dedicada para cámaras IP', unit: 20, unitLabel: '$20 por equipo', min: 0, max: 8, default: 0 },
+        { id: 'disco_nvr_cctv', label: 'Instalación y formateo de disco NVR (WD Purple / SkyHawk)', hint: 'Mano de obra: montaje, grabación continua, detección de movimiento y retención (disco aparte)', unit: 15, unitLabel: '$15 por disco', min: 0, max: 6, default: 0 },
+        { id: 'app_usuarios_cctv', label: 'Configuración de vista remota en celulares / PC adicionales', hint: 'Alta de usuarios con permisos limitados en app móvil o cliente de escritorio', unit: 10, unitLabel: '$10 por equipo', min: 0, max: 15, default: 0 }
+      ];
+      extrasCctv.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+
+    const esWeb = /web/i.test(String(this.service || '')) || /web/i.test(String(cfg.label || ''));
+    if (esWeb && cfg.fields && !cfg._jcdcWebEnhanced) {
+      cfg._jcdcWebEnhanced = true;
+      cfg.baseLabel = 'Setup base (configuración inicial + despliegue + SSL · hosting/dominio según plan)';
+      cfg.fields.forEach(function (f) {
+        if (/revisi/i.test(f.id) || /revisi/i.test(f.label || '')) {
+          f.unit = 35;
+          f.unitLabel = '$35 por ronda';
+        }
+      });
+      const extrasWeb = [
+        { id: 'seo_analitica_web', label: 'SEO técnico inicial y analítica', hint: 'Metadatos, sitemap, Google Search Console y Google Analytics', unit: 40, unitLabel: '$40 pago único', min: 0, max: 3, default: 0 },
+        { id: 'correos_dominio_web', label: 'Configuración de correos corporativos', hint: 'Cuentas con dominio propio y registros SPF, DKIM y DMARC', unit: 10, unitLabel: '$10 por buzón', min: 0, max: 30, default: 0 },
+        { id: 'carga_contenido_web', label: 'Carga y optimización de contenido / catálogo', hint: 'Subida y compresión de imágenes, textos o productos (bloques de 10 ítems)', unit: 20, unitLabel: '$20 por bloque', min: 0, max: 20, default: 0 }
+      ];
+      extrasWeb.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+    if (cfg._jcdcExclusivo && cfg.fields && !cfg._jcdcOficinaEnhanced) {
+      cfg._jcdcOficinaEnhanced = true;
+      cfg.include = [
+        'Instalación física y puesta en marcha de PCs o laptops (nuevos o trasladados)',
+        'Instalación y configuración de Office y programas base (licencia aparte)',
+        'Conexión y prueba de impresoras y escáneres (USB, Wi-Fi o red)',
+        'Tendido, ponchado y prueba de puntos / cables de red local',
+        'Verificación de internet, red local y entrega operativa'
+      ];
+      cfg.fields = cfg.fields.filter(function (f) {
+        return f.id !== 'router_carpetas_oficina' || !cfg.fields.some(function (o) {
+          return o.id !== 'router_carpetas_oficina' && /router|wifi/i.test(o.label || '');
+        });
+      });
+      cfg.fields.forEach(function (f) {
+        if (/pc|laptop|equipo/i.test(f.label || '')) {
+          f.hint = 'Equipos nuevos o reubicados tras mudanza de oficina';
+        } else if (/office/i.test(f.label || '')) {
+          f.hint = 'Mano de obra de instalación y configuración (licencia aparte)';
+        }
+      });
+      const extrasOficina = [
+        { id: 'router_carpetas_oficina', label: 'Router / WiFi y carpetas compartidas en red', hint: 'Configuración de red de oficina, usuarios y recursos compartidos', unit: 20, unitLabel: '$20 por oficina', min: 0, max: 6, default: 0 },
+        { id: 'escaner_red_oficina', label: 'Escáner en red hacia PC / carpeta compartida', hint: 'Configuración de escaneo directo (SMB o correo) por multifuncional', unit: 10, unitLabel: '$10 por equipo', min: 0, max: 10, default: 0 },
+        { id: 'migracion_datos_oficina', label: 'Migración de archivos y perfiles de usuario', hint: 'Copia de documentos, escritorio y correo desde equipo anterior', unit: 15, unitLabel: '$15 por equipo', min: 0, max: 30, default: 0 },
+        { id: 'ups_estacion_oficina', label: 'Conexión y prueba de UPS / regleta por estación', hint: 'Respaldo eléctrico y prueba de encendido en cada escritorio', unit: 6, unitLabel: '$6 por estación', min: 0, max: 30, default: 0 },
+        { id: 'etiquetado_estacion_oficina', label: 'Etiquetado y ordenamiento de cables por escritorio', hint: 'Amarre con velcro e identificación de cables de red, video y corriente', unit: 5, unitLabel: '$5 por escritorio', min: 0, max: 30, default: 0 }
+      ];
+
+      extrasOficina.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+
     let html = '';
 
     html += this._renderDocTypeBlock();
+    html += this._renderClienteBlock();
 
     if (cfg.include && cfg.include.length) {
       html += '<div class="rep-block">';
@@ -1468,9 +1723,20 @@ const QuoteWizard = {
       html += '<div class="rep-block">';
       html += '  <h4 class="rep-block__title"><i class="fa-solid fa-sliders"></i> AJUSTA EL ALCANCE</h4>';
       html += '  <p class="rep-block__hint">Ajusta las cantidades con los controles. El total se recalcula en vivo.</p>';
+      if ((cfg.base || 0) > 0) {
+        const baseVisibleDOP = Math.round(cfg.base * this.RATE_DOP);
+        html += '  <div class="quote-field" style="margin-top:12px;">';
+        html += '    <div class="quote-field__head">';
+        html += '      <span class="quote-field__label">' + (cfg.baseLabel || 'Tarifa base obligatoria del servicio') + '</span>';
+        html += '      <span class="quote-field__rate">RD$' + baseVisibleDOP.toLocaleString('es-DO') + '</span>';
+        html += '    </div>';
+        html += '    <div class="svc-field-hint">Cargo fijo incluido automáticamente en este servicio.</div>';
+        html += '  </div>';
+      }
       const _rateDOP = this.RATE_DOP;
       cfg.fields.forEach(function (f) {
-        const val = this.values[f.id];
+        const val = parseInt(this.values[f.id], 10) || 0;
+        this.values[f.id] = val;
         const _unitDOP = Math.round((f.unit || 0) * _rateDOP);
         const _sufijo = (f.unitLabel || '').replace(/^\$[\d.]+\s*/, '');
         const _unitLabelDOP = 'RD$' + _unitDOP.toLocaleString('es-DO') + (_sufijo ? ' ' + _sufijo : '');
@@ -1484,7 +1750,7 @@ const QuoteWizard = {
         }
         html += '  <div class="quote-field__row">';
         html += '    <button type="button" class="quote-step-btn" data-step-btn="' + f.id + '" data-dir="-1" aria-label="Disminuir">−</button>';
-        html += '    <input type="range" class="quote-range" min="' + f.min + '" max="' + f.max + '" step="1" value="' + val + '" data-field-slider="' + f.id + '" data-min="' + f.min + '" data-max="' + f.max + '">';
+        html += '    <input type="range" class="quote-range" min="0" max="' + f.max + '" step="1" value="' + val + '" data-field-slider="' + f.id + '" data-min="0" data-max="' + f.max + '">';
         html += '    <span class="quote-field__val" data-field-val="' + f.id + '">' + val + '</span>';
         html += '    <button type="button" class="quote-step-btn" data-step-btn="' + f.id + '" data-dir="1" aria-label="Aumentar">+</button>';
         html += '  </div>';
@@ -1493,7 +1759,6 @@ const QuoteWizard = {
       html += '</div>';
     }
 
-    html += this._renderClienteBlock();
     html += this._renderGarantiaBlock();
     html += this._renderValidezBlock();
     html += this._renderObservacionesBlock();
@@ -1706,9 +1971,19 @@ const QuoteWizard = {
   _renderGarantiaBlock() {
     const tramos = this.garantiaTramos;
     let html = '';
+    const esCurso = (this.service === 'training');
+    const esWebGar = /web/i.test(String(this.service || ''));
+    const garTitulo = esCurso
+      ? 'Soporte post-curso y consultas *'
+      : (esWebGar ? 'Soporte y corrección de errores post-entrega *' : 'Garantía del servicio *');
+    const garHint = esCurso
+      ? 'Acompañamiento para dudas técnicas tras finalizar la capacitación. El porcentaje se suma al total.'
+      : (esWebGar
+        ? 'Cobertura para fallos técnicos y ajustes de estabilidad tras publicar el sitio. El porcentaje se suma al total.'
+        : 'A mayor garantía, mayor cobertura. El porcentaje se suma al total.');
     html += '<div class="rep-block">';
-    html += '  <h4 class="rep-block__title"><i class="fa-solid fa-shield-halved"></i> Garantía del servicio *</h4>';
-    html += '  <p class="rep-block__hint">A mayor garantía, mayor cobertura. El porcentaje se suma al total.</p>';
+    html += '  <h4 class="rep-block__title"><i class="fa-solid fa-shield-halved"></i> ' + garTitulo + '</h4>';
+    html += '  <p class="rep-block__hint">' + garHint + '</p>';
     html += '  <div class="rep-garantia__opts">';
     tramos.forEach(function (t) {
       const active = (QuoteWizard.garantiaElegida && t.dias === QuoteWizard.garantiaSeleccionada) ? ' active' : '';
@@ -1905,6 +2180,7 @@ const QuoteWizard = {
     html += '    <span class="svc-search-wrap__count" id="accCount"></span>';
     html += '  </div>';
     html += '  <button type="button" class="rep-pill" id="accSoloElegidosBtn" data-solo="0"><i class="fa-solid fa-check-double"></i> Solo elegidos</button>';
+    html += '  <button type="button" class="rep-pill" id="accDesmarcarTodoBtn"><i class="fa-regular fa-square"></i> Desmarcar todo</button>';
     html += '  <button type="button" class="rep-pill" id="accLimpiarBtn"><i class="fa-solid fa-rotate-left"></i> Limpiar</button>';
     html += '</div>';
 
@@ -2023,6 +2299,23 @@ const QuoteWizard = {
           b.classList.toggle('active', b.dataset.cat === 'all');
         });
         aplicarFiltroAcc();
+      });
+    }
+    const accDesmarcarBtn = document.getElementById('accDesmarcarTodoBtn');
+    if (accDesmarcarBtn) {
+      accDesmarcarBtn.addEventListener('click', function () {
+        self.accesorios = {};
+        document.querySelectorAll('.acc-item[data-family]').forEach(function (el) {
+          const famId = el.dataset.family;
+          self.accesoriosVariantes[famId] = '';
+          const sel = el.querySelector('[data-acc-variant]');
+          if (sel) sel.value = '';
+          const precioEl = el.querySelector('[data-acc-price="' + famId + '"]');
+          if (precioEl) precioEl.textContent = 'RD$0';
+          refreshFamily(famId);
+        });
+        aplicarFiltroAcc();
+        if (typeof Toast !== 'undefined') Toast.show('Repuestos y accesorios desmarcados', 'info', 1600);
       });
     }
 
@@ -2910,6 +3203,63 @@ const QuoteWizard = {
         height: auto !important;
       }
       .svc-card[data-hidden="true"] { display: none !important; }
+            .svc-card--exclusive {
+        background: linear-gradient(155deg, rgba(255, 200, 55, 0.11), rgba(14, 16, 26, 0.96)) !important;
+        border: 1.5px solid rgba(255, 200, 55, 0.52) !important;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 215, 100, 0.14) !important;
+      }
+      .svc-card--exclusive:hover {
+        border-color: rgba(255, 210, 80, 0.85) !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 18px rgba(255, 200, 55, 0.16) !important;
+      }
+      .svc-card--exclusive {
+        overflow: visible !important;
+      }
+      .svc-card--exclusive .svc-card__head {
+        align-items: flex-start !important;
+      }
+      .svc-card--exclusive .svc-card__name {
+        padding-top: 7px !important;
+      }
+
+
+      .svc-card__badge {
+        position: absolute;
+        top: -11px;
+        left: 18px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 0.66rem;
+        letter-spacing: 0.07em;
+        color: #ffd166;
+        background: #171510;
+        border: 1px solid rgba(255, 200, 55, 0.65);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+        z-index: 2;
+      }
+      [data-theme="light"] .svc-card__badge {
+        background: #fef9c3 !important;
+        border-color: #d97706 !important;
+        color: #92400e !important;
+      }
+
+
+      [data-theme="light"] .svc-card--exclusive {
+        background: linear-gradient(155deg, #fef9c3, #fffbeb 60%, #ffffff) !important;
+        border: 1.5px solid #d97706 !important;
+        box-shadow: 0 8px 20px rgba(217, 119, 6, 0.14) !important;
+      }
+      [data-theme="light"] .svc-card__badge {
+        background: rgba(217, 119, 6, 0.12);
+        border-color: rgba(217, 119, 6, 0.45);
+        color: #b45309;
+      }
+
       .svc-card:hover {
         border-color: rgba(0, 240, 255, 0.45) !important;
         box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 18px rgba(0, 240, 255, 0.12) !important;
@@ -3494,7 +3844,8 @@ const QuoteWizard = {
         padding: 2px 10px !important;
       }
 
-      #repDesmarcarTodoBtn:hover {
+      #repDesmarcarTodoBtn:hover,
+      #accDesmarcarTodoBtn:hover {
         border-color: rgba(255, 51, 85, 0.55) !important;
         background: rgba(255, 51, 85, 0.1) !important;
         color: #ff6b84 !important;
@@ -3785,23 +4136,44 @@ const QuoteWizard = {
         color: #0369a1 !important;
       }
 
-      .svc-include-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
-      .svc-include-list li {
-        display: flex; gap: 10px; align-items: flex-start;
-        padding: 9px 12px;
-        background: rgba(0,255,136,0.04);
-        border-left: 3px solid var(--neon-green, #00ff88);
-        border-radius: 4px;
-        font-size: 0.88rem;
-        color: var(--text-primary, #f0f0ff);
-        line-height: 1.4;
+      .svc-include-list {
+        list-style: none;
+        padding: 0;
+        margin: 10px 0 0;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 14px;
       }
-      .svc-include-list li i { color: var(--neon-green, #00ff88); margin-top: 3px; font-size: 0.75rem; flex-shrink: 0; }
+      @media (max-width: 680px) {
+        .svc-include-list { grid-template-columns: 1fr; }
+      }
+      .svc-include-list li {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 11px 14px;
+        background: rgba(0, 255, 136, 0.05);
+        border: 1px solid rgba(0, 255, 136, 0.14);
+        border-left: 3px solid var(--neon-green, #00ff88);
+        border-radius: 8px;
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 1rem;
+        font-weight: 600;
+        color: #eef3ff;
+        line-height: 1.35;
+      }
+      .svc-include-list li i { color: var(--neon-green, #00ff88); font-size: 0.85rem; flex-shrink: 0; }
       .svc-field-hint {
-        font-size: 0.76rem; color: var(--text-muted, #8b93a7);
-        font-style: italic; margin: 2px 0 8px;
-        font-family: var(--font-mono, monospace);
-        letter-spacing: 0.02em;
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 0.96rem;
+        font-style: normal;
+        color: #9aa6be;
+        margin: 4px 0 12px;
+        letter-spacing: 0.01em;
+        line-height: 1.35;
+      }
+      [data-theme="light"] .svc-field-hint {
+        color: #475569;
       }
       .svc-total-breakdown {
         margin-top: 14px; padding: 14px 16px;
@@ -3972,6 +4344,7 @@ const QuoteWizard = {
         cursor: pointer !important;
         transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease !important;
       }
+      .quote-options--extras .quote-option[data-hidden="true"] { display: none !important; }
       .quote-options--extras .quote-option:hover {
         border-color: rgba(0, 240, 255, 0.45) !important;
         box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 18px rgba(0, 240, 255, 0.12) !important;
@@ -4108,11 +4481,66 @@ const QuoteWizard = {
       [data-doc-type] strong, [data-doc-type] .title { font-size: clamp(1.22rem, 1.45vw, 1.42rem) !important; }
       [data-doc-type] small, [data-doc-type] p { font-size: clamp(0.98rem, 1.12vw, 1.1rem) !important; }
       textarea[id*="observ" i] { font-size: clamp(1.05rem, 1.2vw, 1.2rem) !important; line-height: 1.5 !important; }
+      /* Contraste reforzado global para Modo Claro en Pasos 1, 2, 3 y 4 */
+      [data-theme="light"] .quote-wizard {
+        background: #f8fafc !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.08) !important;
+      }
+      [data-theme="light"] .quote-panel__title,
+      [data-theme="light"] .rep-block__title,
+      [data-theme="light"] .quote-step.active .quote-step__label {
+        color: #0f172a !important;
+      }
+      [data-theme="light"] .quote-panel__help,
+      [data-theme="light"] .rep-block__hint,
+      [data-theme="light"] .svc-field-hint,
+      [data-theme="light"] .quote-step__label {
+        color: #334155 !important;
+      }
+      [data-theme="light"] .svc-include-list li {
+        background: #ecfdf5 !important;
+        border: 1px solid rgba(5, 150, 105, 0.35) !important;
+        border-left: 4px solid #059669 !important;
+        color: #0f172a !important;
+      }
+      [data-theme="light"] .svc-include-list li i {
+        color: #047857 !important;
+      }
+      [data-theme="light"] .svc-total-breakdown__label {
+        color: #334155 !important;
+        font-weight: 600 !important;
+      }
+      [data-theme="light"] .svc-card.checked,
+      [data-theme="light"] .rep-problem.checked,
+      [data-theme="light"] .quote-options--extras .quote-option.checked,
+      [data-theme="light"] .acc-item--on {
+        background: #d1fae5 !important;
+        border: 2px solid #059669 !important;
+        box-shadow: 0 8px 22px rgba(5, 150, 105, 0.18) !important;
+      }
+      [data-theme="light"] .rep-doc-btn.active {
+        background: #e0f2fe !important;
+        border: 2px solid #0284c7 !important;
+        color: #0c4a6e !important;
+      }
+      [data-theme="light"] .rep-doc-btn.active small {
+        color: #075985 !important;
+      }
+      [data-theme="light"] .rep-doc-btn--locked {
+        background: #fef2f2 !important;
+        border: 1.5px solid rgba(220, 38, 38, 0.45) !important;
+        color: #7f1d1d !important;
+      }
+      [data-theme="light"] .rep-doc-btn--locked small {
+        color: #991b1b !important;
+      }
     `;
     document.head.appendChild(s);
   },
 
   _updateStdTotal() {
+
     const self = this;
     const cfg = this.services[this.service];
     if (!cfg || cfg.custom) return;
@@ -4139,6 +4567,7 @@ const QuoteWizard = {
     const baseDOP = Math.round(subtotalBase * rate);
     const subtotalDOP = baseDOP + subtotalFieldsDOP;
 
+
     const tramo = self.garantiaTramos.find(function (t) {
       return t.dias === self.garantiaSeleccionada;
     });
@@ -4154,7 +4583,15 @@ const QuoteWizard = {
 
     const breakdown = document.getElementById('stdTotalBreakdown');
     if (breakdown) {
+      const tieneLineas = baseDOP > 0 || garantiaDOP > 0 || desglose.some(function (d) { return d.qty > 0 || d.valueDOP > 0; });
+      if (!tieneLineas) {
+        breakdown.style.display = 'none';
+        breakdown.innerHTML = '';
+        return;
+      }
+      breakdown.style.display = '';
       let html = '';
+
       if (baseDOP > 0) {
         html += '<div class="svc-total-breakdown__row">';
         html += '  <span class="svc-total-breakdown__label">' + (cfg.baseLabel || 'Base del servicio') + '</span>';
@@ -4303,7 +4740,9 @@ const QuoteWizard = {
         docs: 1500,
         certificate: 500,
         onsite: 1000,
-        training: 2500
+        training: 2500,
+        respaldo_cloud: 1200,
+        monitoreo_247: 1800
       };
       let extrasTotal = 0;
       let urgentPct = 0;
@@ -4351,7 +4790,9 @@ const QuoteWizard = {
         docs: 1500,
         certificate: 500,
         onsite: 1000,
-        training: 2500
+        training: 2500,
+        respaldo_cloud: 1200,
+        monitoreo_247: 1800
       };
       let extrasTotal = 0;
       let urgentPct = 0;
@@ -4396,6 +4837,7 @@ const QuoteWizard = {
     const baseDOP = Math.round((cfg.base || 0) * _rateN);
     let subtotalDOP = baseDOP;
 
+
     if (baseDOP > 0) {
       lines.push({ label: (cfg.baseLabel || cfg.label + ' · base'), value: baseDOP });
     }
@@ -4416,9 +4858,10 @@ const QuoteWizard = {
       docs: 1500,
       certificate: 500,
       onsite: 1000,
-      training: 2500
+      training: 2500,
+      respaldo_cloud: 1200,
+      monitoreo_247: 1800
     };
-
 
     let extrasTotalDOP = 0;
     let urgentPct = 0;
@@ -4434,12 +4877,13 @@ const QuoteWizard = {
       }
     });
 
-    const tramo = this.garantiaTramos.find(function (t) { return t.dias === this.garantiaSeleccionada; });
+    const tramo = self.garantiaTramos.find(function (t) { return t.dias === self.garantiaSeleccionada; });
     let gAmountDOP = 0;
     if (tramo && tramo.pct > 0) {
       gAmountDOP = Math.round(subtotalDOP * tramo.pct);
       lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%', value: gAmountDOP });
     }
+
 
     let urgAmountDOP = 0;
     if (urgentPct > 0) {
@@ -5460,7 +5904,11 @@ const QuoteWizard = {
           tipoDoc: rep ? rep.tipoDoc : 'cotizacion',
           numero: numDoc,
           fechaEmision: rep ? rep.fechaEmision : new Date().toISOString().slice(0, 10),
-          fechaVencimiento: rep ? rep.fechaVencimiento : '',
+          fechaVencimiento: rep ? rep.fechaVencimiento : (function () {
+            var dVenc = new Date(fechaBaseVC + 'T12:00:00');
+            dVenc.setDate(dVenc.getDate() + (parseInt(this.diasValidez, 10) || 15));
+            return dVenc.toISOString().slice(0, 10);
+          }).call(this),
           diasValidez: rep ? rep.diasValidez : this.diasValidez,
           garantia: rep ? (rep.garantia || this.garantiaSeleccionada) : this.garantiaSeleccionada,
           cliente: rep ? JSON.parse(JSON.stringify(rep.cliente || {})) : JSON.parse(JSON.stringify(this.documento.cliente || {})),

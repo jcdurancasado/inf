@@ -5,7 +5,7 @@
    · Assets → cache-first (rápido + offline)
 ============================================ */
 
-const CACHE_NAME = 'jcdc-v1.0.57';
+const CACHE_NAME = 'jcdc-v1.0.58';
 
 const ASSETS = [
   // Páginas

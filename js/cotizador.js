@@ -355,16 +355,38 @@ const QuoteWizard = {
 
   _aplicarFiltrosExtras(serviceId) {
     if (!this.extrasDef) return;
+        if (/pentest/i.test(String(serviceId || ''))) {
+      QuoteWizard.extrasDef.respaldo_cloud = QuoteWizard.extrasDef.respaldo_cloud || { label: 'Entrega cifrada de evidencias técnicas en la nube', price: 1200 };
+      QuoteWizard.extrasDef.respaldo_cloud.onlyFor = [serviceId];
+    }
+
+    if (/wifi|wlan|wireless/i.test(String(serviceId || ''))) {
+      QuoteWizard.extrasDef.respaldo_cloud = QuoteWizard.extrasDef.respaldo_cloud || { label: 'Respaldo automático en nube de la controladora WiFi', price: 1200 };
+      QuoteWizard.extrasDef.monitoreo_247 = QuoteWizard.extrasDef.monitoreo_247 || { label: 'Alertas de AP caído y saturación RF 24/7', price: 1800 };
+      QuoteWizard.extrasDef.respaldo_cloud.onlyFor = [serviceId];
+      QuoteWizard.extrasDef.monitoreo_247.onlyFor = [serviceId];
+    }
+
     const esWebExtra = /web/i.test(String(serviceId || ''));
     const esExclExtra = !!(QuoteWizard.services[serviceId] && QuoteWizard.services[serviceId]._jcdcExclusivo);
-    const permitirCloud = esWebExtra || esExclExtra;
+    const esFwExtra = /firewall|pfsense|forti/i.test(String(serviceId || ''));
+    const esVpnExtra = /vpn/i.test(String(serviceId || ''));
+    const esPentestExtra = /pentest/i.test(String(serviceId || ''));
+    const permitirCloud = esWebExtra || esExclExtra || esFwExtra || esVpnExtra || esPentestExtra;
+    const permitirMon = esFwExtra || esVpnExtra;
     const extrasLocales = {
       respaldo_cloud: { label: 'Configuración de respaldo en la nube', price: 1200, onlyFor: permitirCloud ? ['support', 'red', 'audit', serviceId] : ['support', 'red', 'audit'] },
-      monitoreo_247:  { label: 'Alertas y monitoreo continuo 24/7',    price: 1800, onlyFor: ['support', 'red', 'audit'] }
+      monitoreo_247:  { label: 'Alertas y monitoreo continuo 24/7',    price: 1800, onlyFor: permitirMon ? ['support', 'red', 'audit', serviceId] : ['support', 'red', 'audit'] }
     };
     if (QuoteWizard.extrasDef.respaldo_cloud && permitirCloud) {
       QuoteWizard.extrasDef.respaldo_cloud.onlyFor = extrasLocales.respaldo_cloud.onlyFor;
     }
+    if (QuoteWizard.extrasDef.monitoreo_247 && permitirMon) {
+      QuoteWizard.extrasDef.monitoreo_247.onlyFor = extrasLocales.monitoreo_247.onlyFor;
+    }
+
+
+
 
 
     Object.keys(extrasLocales).forEach(function (k) {
@@ -411,12 +433,20 @@ const QuoteWizard = {
         } else if (serviceId === 'red') {
           if (key === 'docs') nameEl.textContent = 'Plano lógico, direccionamiento IP y VLANs';
           else if (key === 'certificate') nameEl.textContent = 'Certificado de implementación y pruebas de red';
+          else if (key === 'onsite') nameEl.textContent = 'Levantamiento y ventana técnica en sitio (cobro único)';
           else if (key === 'training') nameEl.textContent = 'Capacitación operativa de red (4h)';
+          else if (key === 'respaldo_cloud') nameEl.textContent = 'Respaldo automático en nube de configs (routers/switches)';
+          else if (key === 'monitoreo_247') nameEl.textContent = 'Monitoreo SNMP y alertas de enlaces 24/7';
+          else if (key === 'urgent') nameEl.textContent = 'Despliegue prioritario (< 1 semana)';
           else nameEl.textContent = nameEl.dataset.baseLabel;
         } else if (serviceId === 'audit') {
           if (key === 'docs') nameEl.textContent = 'Informe ejecutivo de hallazgos y remediación';
           else if (key === 'certificate') nameEl.textContent = 'Constancia de auditoría y hardening';
+          else if (key === 'onsite') nameEl.textContent = 'Inspección física y revisión en sitio (cobro único)';
           else if (key === 'training') nameEl.textContent = 'Charla de concientización en seguridad (4h)';
+          else if (key === 'respaldo_cloud') nameEl.textContent = 'Respaldo cifrado de evidencias y configuraciones';
+          else if (key === 'monitoreo_247') nameEl.textContent = 'Alertas de eventos críticos y accesos 24/7';
+          else if (key === 'urgent') nameEl.textContent = 'Auditoría prioritaria (< 1 semana)';
           else nameEl.textContent = nameEl.dataset.baseLabel;
         } else if (/cctv/i.test(String(serviceId || ''))) {
           if (key === 'docs') nameEl.textContent = 'Plano de ubicación de cámaras, IPs y accesos';
@@ -432,6 +462,32 @@ const QuoteWizard = {
           else if (key === 'training') nameEl.textContent = 'Capacitación en gestión de contenido web (4h)';
           else if (key === 'respaldo_cloud') nameEl.textContent = 'Respaldos automáticos externos (sitio y BD)';
           else if (key === 'urgent') nameEl.textContent = 'Publicación prioritaria (< 1 semana)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (/firewall|pfsense|forti/i.test(String(serviceId || ''))) {
+          if (key === 'docs') nameEl.textContent = 'Matriz de reglas, zonas NAT y política perimetral';
+          else if (key === 'certificate') nameEl.textContent = 'Certificado de implementación y pruebas de firewall';
+          else if (key === 'onsite') nameEl.textContent = 'Instalación en rack y ventana de corte en sitio (cobro único)';
+          else if (key === 'training') nameEl.textContent = 'Inducción en gestión de reglas y logs (4h)';
+          else if (key === 'respaldo_cloud') nameEl.textContent = 'Respaldo cifrado automático de config del firewall';
+          else if (key === 'monitoreo_247') nameEl.textContent = 'Alertas de intrusión, bloqueos y caída WAN 24/7';
+          else if (key === 'urgent') nameEl.textContent = 'Despliegue prioritario (< 1 semana)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (/vpn/i.test(String(serviceId || ''))) {
+          if (key === 'docs') nameEl.textContent = 'Topología VPN, subredes, perfiles y guía de conexión';
+          else if (key === 'certificate') nameEl.textContent = 'Certificado de implementación y pruebas de túnel VPN';
+          else if (key === 'onsite') nameEl.textContent = 'Configuración presencial en sede principal (cobro único)';
+          else if (key === 'training') nameEl.textContent = 'Inducción en alta/baja de usuarios VPN y MFA (4h)';
+          else if (key === 'respaldo_cloud') nameEl.textContent = 'Respaldo cifrado de claves, certificados y config VPN';
+          else if (key === 'monitoreo_247') nameEl.textContent = 'Alertas de caída de túneles Site-to-Site 24/7';
+          else if (key === 'urgent') nameEl.textContent = 'Despliegue VPN prioritario (< 1 semana)';
+          else nameEl.textContent = nameEl.dataset.baseLabel;
+        } else if (/pentest/i.test(String(serviceId || ''))) {
+          if (key === 'docs') nameEl.textContent = 'Informe técnico PoC, severidad CVSS y remediación';
+          else if (key === 'certificate') nameEl.textContent = 'Carta / constancia de ejecución de pentest';
+          else if (key === 'onsite') nameEl.textContent = 'Pruebas internas presenciales en red local (cobro único)';
+          else if (key === 'training') nameEl.textContent = 'Sesión de revisión de hallazgos con equipo TI (4h)';
+          else if (key === 'respaldo_cloud') nameEl.textContent = 'Entrega cifrada de evidencias técnicas en la nube';
+          else if (key === 'urgent') nameEl.textContent = 'Ventana de pruebas prioritaria (< 1 semana)';
           else nameEl.textContent = nameEl.dataset.baseLabel;
         } else if (QuoteWizard.services[serviceId] && QuoteWizard.services[serviceId]._jcdcExclusivo) {
           if (key === 'docs') nameEl.textContent = 'Inventario de equipos, IPs y accesos de oficina';
@@ -451,6 +507,31 @@ const QuoteWizard = {
       }
 
 
+      if (/wifi|wlan|wireless/i.test(String(serviceId || '')) && nameEl) {
+        if (key === 'docs') nameEl.textContent = 'Mapa de calor RF, plan de canales y ubicación de APs';
+        else if (key === 'certificate') nameEl.textContent = 'Certificado de cobertura y pruebas de roaming WiFi';
+        else if (key === 'onsite') nameEl.textContent = 'Site survey presencial con mediciones RF (cobro único)';
+        else if (key === 'training') nameEl.textContent = 'Inducción en controladora UniFi / Omada (4h)';
+        else if (key === 'respaldo_cloud') nameEl.textContent = 'Respaldo automático en nube de la controladora WiFi';
+        else if (key === 'monitoreo_247') nameEl.textContent = 'Alertas de AP caído y saturación RF 24/7';
+        else if (key === 'urgent') nameEl.textContent = 'Estudio y despliegue prioritario (< 1 semana)';
+      }
+      if (/cableado|estructurado|utp|cat6|fibra/i.test(String(serviceId || '')) && nameEl) {
+        if (key === 'docs') nameEl.textContent = 'Plano de nodos, numeración de patch panel y mapa de red';
+        else if (key === 'certificate') nameEl.textContent = 'Reporte de certificación y pruebas por punto';
+        else if (key === 'onsite') nameEl.textContent = 'Levantamiento físico de rutas y ductos en sitio (cobro único)';
+        else if (key === 'training') nameEl.textContent = 'Inducción de identificación y mantenimiento del rack (4h)';
+        else if (key === 'urgent') nameEl.textContent = 'Tendido y terminación prioritaria (< 1 semana)';
+      }
+      if (/pentest/i.test(String(serviceId || '')) && nameEl) {
+        if (key === 'docs') nameEl.textContent = 'Informe técnico PoC, severidad CVSS y remediación';
+        else if (key === 'certificate') nameEl.textContent = 'Carta / constancia de ejecución de pentest';
+        else if (key === 'onsite') nameEl.textContent = 'Pruebas internas presenciales en red local (cobro único)';
+        else if (key === 'training') nameEl.textContent = 'Sesión de revisión de hallazgos con equipo TI (4h)';
+        else if (key === 'respaldo_cloud') nameEl.textContent = 'Entrega cifrada de evidencias técnicas en la nube';
+        else if (key === 'urgent') nameEl.textContent = 'Ventana de pruebas prioritaria (< 1 semana)';
+      }
+
       opt.dataset.hidden = hidden ? 'true' : 'false';
       opt.style.display = hidden ? 'none' : '';
       if (hidden) {
@@ -463,6 +544,7 @@ const QuoteWizard = {
       }
     });
   },
+
 
   async sha256Hex(str) {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
@@ -1507,6 +1589,23 @@ const QuoteWizard = {
           return sum + (parseInt(selfNext.values[f.id], 10) || 0);
         }, 0);
         const calcStd = this.calculate();
+
+        const esCabNext = /cableado|estructurado|utp|cat6|fibra/i.test(String(this.service || '')) || /cableado estructurado/i.test(String(cfgStd.label || ''));
+        if (esCabNext && totalSeleccionado <= 0) {
+          if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 punto, patch panel o tramo para cableado estructurado', 'warning', 2600);
+          const firstField = document.querySelector('.quote-field');
+          if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+
+        const esWifiNext = /wifi|wlan|wireless/i.test(String(this.service || '')) || /wifi/i.test(String(cfgStd.label || ''));
+        if (esWifiNext && totalSeleccionado <= 0) {
+          if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 AP, SSID o planta para el diseño WiFi', 'warning', 2600);
+          const firstField = document.querySelector('.quote-field');
+          if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+
         if (this.service === 'training') {
           const estVal = parseInt(this.values.students || this.values.estudiantes || 0, 10) || 0;
           const hrsVal = parseInt(this.values.hours || this.values.horas || 0, 10) || 0;
@@ -1541,6 +1640,40 @@ const QuoteWizard = {
             return;
           }
         }
+        if (this.service === 'red' && totalSeleccionado <= 0) {
+          if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 usuario, sucursal o equipo de red', 'warning', 2600);
+          const firstField = document.querySelector('.quote-field');
+          if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+                if (this.service === 'audit' && totalSeleccionado <= 0) {
+          if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 activo, servidor o alcance a auditar', 'warning', 2600);
+          const firstField = document.querySelector('.quote-field');
+          if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        const esFwNext = /firewall|pfsense|forti/i.test(String(this.service || '')) || /firewall/i.test(String(cfgStd.label || ''));
+        if (esFwNext && totalSeleccionado <= 0) {
+          if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 firewall, regla o módulo a configurar', 'warning', 2600);
+          const firstField = document.querySelector('.quote-field');
+          if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+                const esVpnNext = /vpn/i.test(String(this.service || '')) || /vpn/i.test(String(cfgStd.label || ''));
+        if (esVpnNext && totalSeleccionado <= 0) {
+          if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 túnel, usuario remoto o grupo VPN', 'warning', 2600);
+          const firstField = document.querySelector('.quote-field');
+          if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+                const esPentestNext = /pentest/i.test(String(this.service || '')) || /pentest/i.test(String(cfgStd.label || ''));
+        if (esPentestNext && totalSeleccionado <= 0) {
+          if (typeof Toast !== 'undefined') Toast.show('Indica al menos 1 host, aplicación o ronda de pentesting', 'warning', 2600);
+          const firstField = document.querySelector('.quote-field');
+          if (firstField) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+
 
         if ((!tieneBase && fieldsStd.length > 0 && totalSeleccionado <= 0) || !calcStd || (calcStd.total || 0) <= 0) {
           if (typeof Toast !== 'undefined') Toast.show('Selecciona al menos una cantidad mayor a 0 en el alcance', 'warning', 2600);
@@ -1702,13 +1835,127 @@ const QuoteWizard = {
         }
       }.bind(this));
     }
+    if (this.service === 'red' && cfg.fields && !cfg._jcdcRedEnhanced) {
+      cfg._jcdcRedEnhanced = true;
+      cfg.baseLabel = 'Base de diseño + configuración lógica (equipos físicos aparte)';
+      const extrasRed = [
+        { id: 'switches_red', label: 'Switches administrables / Core a configurar', hint: 'Trunks 802.1Q, STP/RSTP, LACP, seguridad de puertos y gestión', unit: 40, unitLabel: '$40 por switch', min: 0, max: 20, default: 0 },
+        { id: 'vlans_red', label: 'Segmentos VLAN y reglas inter-VLAN / ACL', hint: 'Separación lógica para administración, usuarios, voz, invitados y CCTV', unit: 15, unitLabel: '$15 por VLAN', min: 0, max: 24, default: 0 },
+        { id: 'routing_wan_red', label: 'Enrutamiento dinámico / doble WAN con failover', hint: 'OSPF/BGP, balanceo de carga o conmutación automática entre ISPs', unit: 35, unitLabel: '$35 por enlace/router', min: 0, max: 8, default: 0 }
+      ];
+      extrasRed.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+    if (this.service === 'audit' && cfg.fields && !cfg._jcdcAuditEnhanced) {
+      cfg._jcdcAuditEnhanced = true;
+      cfg.baseLabel = 'Base de auditoría (levantamiento, análisis inicial y matriz de riesgos)';
+      const extrasAudit = [
+        { id: 'servidores_audit', label: 'Servidores / equipos críticos a auditar', hint: 'Revisión de puertos, servicios expuestos, parches, permisos y hardening', unit: 30, unitLabel: '$30 por servidor', min: 0, max: 25, default: 0 },
+        { id: 'politicas_ad_audit', label: 'Auditoría de Active Directory / cuentas y accesos', hint: 'Privilegios administrativos, contraseñas, MFA y cuentas inactivas', unit: 25, unitLabel: '$25 por dominio/sede', min: 0, max: 10, default: 0 },
+        { id: 'retest_audit', label: 'Re-evaluación posterior a correcciones (retest)', hint: 'Verificación técnica tras aplicar parches y endurecimiento', unit: 35, unitLabel: '$35 por ronda', min: 0, max: 4, default: 0 }
+      ];
+      extrasAudit.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+    const esFirewall = /firewall|pfsense|forti/i.test(String(this.service || '')) || /firewall/i.test(String(cfg.label || ''));
+    if (esFirewall && cfg.fields && !cfg._jcdcFirewallEnhanced) {
+      cfg._jcdcFirewallEnhanced = true;
+      cfg.baseLabel = 'Base de despliegue y endurecimiento de firewall (equipo y licencias aparte)';
+      const extrasFirewall = [
+        { id: 'reglas_nat_fw', label: 'Bloques de reglas firewall / NAT / port forwarding', hint: 'Políticas por zona (LAN, WAN, DMZ, invitados) en bloques de 10 reglas', unit: 20, unitLabel: '$20 por bloque', min: 0, max: 20, default: 0 },
+        { id: 'utm_ips_fw', label: 'Perfiles de filtrado web, IPS/IDS y control de aplicaciones', hint: 'Activación y ajuste de políticas de seguridad perimetral (requiere licencia UTM)', unit: 30, unitLabel: '$30 por perfil/zona', min: 0, max: 10, default: 0 },
+        { id: 'ha_wan_fw', label: 'Alta disponibilidad (HA) / multi-WAN con failover', hint: 'Clúster activo-pasivo o balanceo automático entre proveedores ISP', unit: 45, unitLabel: '$45 por par/enlace', min: 0, max: 6, default: 0 }
+      ];
+      extrasFirewall.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+    const esVpn = /vpn/i.test(String(this.service || '')) || /vpn/i.test(String(cfg.label || ''));
+    if (esVpn && cfg.fields && !cfg._jcdcVpnEnhanced) {
+      cfg._jcdcVpnEnhanced = true;
+      cfg.baseLabel = 'Base de arquitectura VPN, cifrado y endurecimiento (equipos aparte)';
+      const extrasVpn = [
+        { id: 'tuneles_s2s_vpn', label: 'Túneles Site-to-Site entre sedes o nube', hint: 'IPsec / WireGuard con rutas estáticas o dinámicas y reconexión automática', unit: 35, unitLabel: '$35 por túnel', min: 0, max: 15, default: 0 },
+        { id: 'usuarios_remotos_vpn', label: 'Configuración adicional de doble factor (MFA / 2FA)', hint: 'Alta de app autenticadora y certificado individual por usuario remoto', unit: 8, unitLabel: '$8 por usuario', min: 0, max: 60, default: 0 },
+        { id: 'politicas_acceso_vpn', label: 'Reglas de segmentación por grupo / recurso interno', hint: 'Restricción para que cada usuario acceda solo a sus servidores o VLANs', unit: 20, unitLabel: '$20 por grupo', min: 0, max: 12, default: 0 }
+      ];
+      extrasVpn.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+
+    const esWifi = /wifi|wlan|wireless/i.test(String(this.service || '')) || /wifi/i.test(String(cfg.label || ''));
+    if (esWifi && cfg.fields && !cfg._jcdcWifiEnhanced) {
+      cfg._jcdcWifiEnhanced = true;
+      cfg.baseLabel = 'Base de estudio RF, planificación de canales y diseño WiFi (APs aparte)';
+      const extrasWifi = [
+        { id: 'aps_wifi', label: 'APs ya existentes a adoptar y recalibrar', hint: 'Solo equipos ya montados: ajuste de potencia TX, canales 2.4/5/6 GHz y roaming', unit: 20, unitLabel: '$20 por AP', min: 0, max: 40, default: 0 },
+        { id: 'ssids_wifi', label: 'Redes SSID segmentadas / portal cautivo invitados', hint: 'Separación por VLAN (corporativo, invitados, IoT) y límite de ancho de banda', unit: 15, unitLabel: '$15 por SSID', min: 0, max: 8, default: 0 },
+        { id: 'heatmap_pisos_wifi', label: 'Levantamiento RF y mapa de calor por planta / área', hint: 'Medición de cobertura, zonas muertas e interferencias por piso o nave', unit: 35, unitLabel: '$35 por planta', min: 0, max: 12, default: 0 }
+      ];
+      extrasWifi.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+    const esCableado = /cableado|estructurado|utp|cat6|fibra/i.test(String(this.service || '')) || /cableado estructurado/i.test(String(cfg.label || ''));
+    if (esCableado && cfg.fields && !cfg._jcdcCableadoEnhanced) {
+      cfg._jcdcCableadoEnhanced = true;
+      cfg.baseLabel = 'Base de levantamiento, plano de rutas y pruebas de continuidad (materiales aparte)';
+      const extrasCableado = [
+        { id: 'patch_panel_cableado', label: 'Terminación de Patch Panel 24 puertos + peinado', hint: 'Ponchado trasero 110, organización con velcro y etiquetado numerado', unit: 45, unitLabel: '$45 por panel', min: 0, max: 12, default: 0 },
+        { id: 'certificacion_punto_cableado', label: 'Prueba y etiquetado certificado por punto Cat6 / Cat6A', hint: 'Mapeo de pares, continuidad, longitud y reporte individual por nodo', unit: 6, unitLabel: '$6 por punto', min: 0, max: 120, default: 0 },
+        { id: 'canaleta_tuberia_cableado', label: 'Canaleta plástica o tubería EMT instalada (tramos de 3 m)', hint: 'Mano de obra de fijación en pared o techo (material según metraje)', unit: 14, unitLabel: '$14 por tramo', min: 0, max: 60, default: 0 }
+      ];
+      extrasCableado.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
+
+    const esPentest = /pentest/i.test(String(this.service || '')) || /pentest/i.test(String(cfg.label || ''));
+    if (esPentest && cfg.fields && !cfg._jcdcPentestEnhanced) {
+      cfg._jcdcPentestEnhanced = true;
+      cfg.baseLabel = 'Base de reconocimiento, plan de pruebas autorizado y reporte de hallazgos';
+      const extrasPentest = [
+        { id: 'ips_externas_pentest', label: 'IPs públicas / hosts externos a evaluar', hint: 'Enumeración de puertos, servicios expuestos y explotación controlada', unit: 35, unitLabel: '$35 por host', min: 0, max: 30, default: 0 },
+        { id: 'apps_web_api_pentest', label: 'Aplicaciones web o APIs dentro del alcance', hint: 'Pruebas OWASP Top 10, autenticación, sesiones y control de acceso', unit: 65, unitLabel: '$65 por app/API', min: 0, max: 10, default: 0 },
+        { id: 'retest_pentest', label: 'Ronda de retest tras remediación', hint: 'Validación técnica de vulnerabilidades corregidas y cierre de hallazgos', unit: 40, unitLabel: '$40 por ronda', min: 0, max: 4, default: 0 }
+      ];
+      extrasPentest.forEach(function (ef) {
+        if (!cfg.fields.some(function (f) { return f.id === ef.id; })) {
+          cfg.fields.push(ef);
+          if (this.values[ef.id] === undefined) this.values[ef.id] = 0;
+        }
+      }.bind(this));
+    }
 
     let html = '';
 
     html += this._renderDocTypeBlock();
     html += this._renderClienteBlock();
 
+
     if (cfg.include && cfg.include.length) {
+
       html += '<div class="rep-block">';
       html += '  <h4 class="rep-block__title"><i class="fa-solid fa-circle-check"></i> QUÉ INCLUYE ESTE SERVICIO</h4>';
       html += '  <ul class="svc-include-list">';
@@ -4313,6 +4560,12 @@ const QuoteWizard = {
       .quote-field__label,
       .quote-field__rate,
       .quote-field__val { font-size: clamp(1.06rem, 1.22vw, 1.22rem) !important; }
+      .quote-field__rate {
+        color: #00f0ff !important;
+        font-family: 'Share Tech Mono', monospace !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+      }
       /* 🎨 ESTÉTICA UNIFICADA PASO 3 (Servicios adicionales, igual a Pasos 1 y 2) */
       .quote-panel[data-panel="3"] > .quote-panel__title,
       .quote-panel[data-panel="3"] > .quote-panel__help {

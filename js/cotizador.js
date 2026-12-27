@@ -1572,14 +1572,45 @@ const QuoteWizard = {
       }
 
             if (this.service === 'accesorios') {
-        const totalUnidades = Object.keys(this.accesorios || {}).reduce(function (sum, k) {
-          return sum + (parseInt(QuoteWizard.accesorios[k], 10) || 0);
-        }, 0);
-        if (totalUnidades <= 0) {
+        const elegidosAcc = [];
+        const selfAcc = this;
+        Object.keys(this.accesorios || {}).forEach(function (varId) {
+          const qty = parseInt(selfAcc.accesorios[varId], 10) || 0;
+          if (qty <= 0) return;
+          let famLabel = '';
+          let varLabel = varId;
+          ((window.SOPORTE_CONFIG && window.SOPORTE_CONFIG.catalogoAccesorios) || []).forEach(function (cat) {
+            (cat.families || []).forEach(function (fam) {
+              const found = (fam.variants || []).find(function (v) { return v.id === varId; });
+              if (found) {
+                famLabel = fam.label;
+                varLabel = found.label;
+              }
+            });
+          });
+          elegidosAcc.push({
+            id: varId,
+            label: famLabel ? (famLabel + ' · ' + varLabel) : varLabel,
+            qty: qty
+          });
+        });
+        if (!elegidosAcc.length) {
           if (typeof Toast !== 'undefined') Toast.show('Selecciona al menos un producto o repuesto', 'warning', 2400);
           return;
         }
+        if (typeof this.abrirModalDetalleAccesorios === 'function') {
+          try {
+            const okAccModal = await this.abrirModalDetalleAccesorios(elegidosAcc);
+            if (!okAccModal) return;
+          } catch (errAcc) {
+            console.error('[JCDC Accesorios Modal]', errAcc);
+          }
+        } else {
+          console.warn('[JCDC Accesorios Modal] Método abrirModalDetalleAccesorios no está dentro de QuoteWizard');
+        }
+
       }
+
       if (!esRep && this.service !== 'accesorios') {
         const selfNext = this;
         const cfgStd = this.services[this.service] || {};
@@ -2566,12 +2597,6 @@ const QuoteWizard = {
       });
     }
 
-    document.querySelectorAll('.acc-item[data-family]').forEach(function (el) {
-      refreshFamily(el.dataset.family);
-    });
-    aplicarFiltroAcc();
-
-
     function refreshFamily(famId) {
       const item = document.querySelector('.acc-item[data-family="' + famId + '"]');
       if (!item) return;
@@ -2630,6 +2655,12 @@ const QuoteWizard = {
       item.classList.toggle('acc-item--on', totalFamQty > 0);
       self._updateAccTotal();
     }
+
+    document.querySelectorAll('.acc-item[data-family]').forEach(function (el) {
+      refreshFamily(el.dataset.family);
+    });
+    aplicarFiltroAcc();
+
 
     document.querySelectorAll('[data-acc-variant]').forEach(function (sel) {
       sel.addEventListener('change', function () {
@@ -4977,13 +5008,16 @@ const QuoteWizard = {
             const qty = parseInt(self.accesorios[v.id], 10) || 0;
             if (qty > 0) {
               const subtotal = qty * v.precio;
+              const detAcc = (self.accesoriosDetalles && self.accesoriosDetalles[v.id]) || {};
+              const extraTxt = [detAcc.marca, detAcc.nota].filter(Boolean).join(' · ');
               lines.push({
                 label: fam.label + ' — ' + v.label,
-                sub: qty + ' × RD$' + v.precio.toLocaleString('es-DO'),
+                sub: qty + ' × RD$' + v.precio.toLocaleString('es-DO') + (extraTxt ? ' · ' + extraTxt : ''),
                 value: subtotal
               });
               total += subtotal;
             }
+
           });
         });
       });
@@ -5192,6 +5226,90 @@ const QuoteWizard = {
     }
     this.updateRepTotal();
   },
+  abrirModalDetalleAccesorios(elegidos) {
+    const self = this;
+    self.accesoriosDetalles = self.accesoriosDetalles || {};
+    return new Promise(function (resolve) {
+      const overlay = document.createElement('div');
+      overlay.className = 'pwd-overlay';
+
+
+      let itemsHtml = '';
+      elegidos.forEach(function (item) {
+        const prev = self.accesoriosDetalles[item.id] || {};
+        const lbl = (item.label || '').toLowerCase();
+        let marcas = ['Kingston', 'Crucial', 'Corsair', 'ADATA', 'SanDisk', 'Western Digital', 'Seagate', 'Samsung', 'HP', 'Dell', 'Lenovo', 'ASUS', 'TP-Link', 'Ubiquiti', 'MikroTik', 'Hikvision', 'Dahua', 'APC', 'Forza', 'Energizer', 'Duracell', 'Genérica'];
+        if (/ram|memoria/.test(lbl)) {
+          marcas = ['Kingston', 'Crucial', 'Corsair', 'ADATA', 'G.Skill', 'TeamGroup', 'Lexar', 'Patriot', 'Samsung', 'SK Hynix', 'Micron', 'Genérica'];
+        } else if (/ssd|disco|nvme|sata/.test(lbl)) {
+          marcas = ['Kingston', 'Crucial', 'Samsung', 'Western Digital', 'SanDisk', 'ADATA', 'Lexar', 'Seagate', 'TeamGroup', 'PNY', 'Sabrent', 'Genérica'];
+        } else if (/pila|cmos|pasta/.test(lbl)) {
+          marcas = ['Energizer', 'Duracell', 'Panasonic', 'Maxell', 'Sony', 'Arctic', 'Noctua', 'Cooler Master', 'Thermal Grizzly', 'Corsair', 'Genérica'];
+        } else if (/cargador|fuente/.test(lbl)) {
+          marcas = ['HP', 'Dell', 'Lenovo', 'ASUS', 'Acer', 'Apple', 'Corsair', 'EVGA', 'Seasonic', 'Cooler Master', 'Thermaltake', 'Gigabyte', 'Genérica'];
+        } else if (/rj45|keystone|balun|cctv|bater[ií]a|ups/.test(lbl)) {
+          marcas = ['Nexxt', 'Panduit', 'Siemon', 'TP-Link', 'Ubiquiti', 'Hikvision', 'Dahua', 'APC', 'Forza', 'CyberPower', 'CDP', 'Tripp Lite', 'Genérica'];
+        }
+
+        let opts = '<option value="">— Marca (opcional) —</option>';
+        marcas.forEach(function (m) {
+          const sel = (prev.marca === m) ? ' selected' : '';
+          opts += '<option value="' + m + '"' + sel + '>' + m + '</option>';
+        });
+
+        itemsHtml += '<div class="rep-modal-item" data-acc-modal-item="' + item.id + '">';
+        itemsHtml += '  <div class="rep-modal-item__head">';
+        itemsHtml += '    <strong class="rep-modal-item__title">' + item.label + '</strong>';
+        itemsHtml += '    <span class="rep-modal-item__qty">×' + item.qty + '</span>';
+        itemsHtml += '  </div>';
+        itemsHtml += '  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">';
+        itemsHtml += '    <select class="tool-input" data-acc-det-marca="' + item.id + '">' + opts + '</select>';
+        itemsHtml += '    <input type="text" class="tool-input" data-acc-det-nota="' + item.id + '" placeholder="Especificación opcional (ej: 3200 MHz, CL22, NVMe Gen4, modelo...)" value="' + (prev.nota || '').replace(/"/g, '&quot;') + '">';
+        itemsHtml += '  </div>';
+        itemsHtml += '</div>';
+      });
+
+      overlay.innerHTML =
+        '<div class="pwd-modal pwd-modal--detail" role="dialog" aria-modal="true">' +
+        '  <h3 class="pwd-modal__title">DETALLE DE REPUESTOS Y ACCESORIOS</h3>' +
+        '  <p class="pwd-modal__desc">Todos los campos son opcionales. Puedes anotar marca, frecuencia (MHz/GHz), capacidad o modelo, o continuar directo.</p>' +
+        '  <div style="margin:14px 0 22px;">' + itemsHtml + '</div>' +
+        '  <div class="pwd-modal__actions" style="display:flex;justify-content:flex-end;gap:12px;">' +
+        '    <button type="button" class="pwd-btn pwd-btn--ghost" data-acc-cancel>Cancelar</button>' +
+        '    <button type="button" class="pwd-btn pwd-btn--primary" data-acc-ok>Continuar</button>' +
+        '  </div>' +
+        '</div>';
+
+      document.body.appendChild(overlay);
+      document.body.classList.add('jcdc-modal-open');
+
+      function cerrar(ok) {
+        document.body.classList.remove('jcdc-modal-open');
+        overlay.remove();
+        resolve(ok);
+      }
+
+      overlay.querySelector('[data-acc-cancel]').addEventListener('click', function () {
+        cerrar(false);
+      });
+
+      overlay.querySelector('[data-acc-ok]').addEventListener('click', function () {
+        elegidos.forEach(function (item) {
+          const mEl = overlay.querySelector('[data-acc-det-marca="' + item.id + '"]');
+          const nEl = overlay.querySelector('[data-acc-det-nota="' + item.id + '"]');
+          const marca = ((mEl && mEl.value) || '').trim();
+          const nota = ((nEl && nEl.value) || '').trim();
+          if (marca || nota) {
+            self.accesoriosDetalles[item.id] = { marca: marca, nota: nota };
+          } else {
+            delete self.accesoriosDetalles[item.id];
+          }
+        });
+        cerrar(true);
+      });
+    });
+  },
+
 
   abrirModalDetalleReparacion(marcados) {
     this._inyectarEstilosModal();

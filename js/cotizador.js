@@ -2298,12 +2298,26 @@ const QuoteWizard = {
   _attachGarantiaHandlers() {
     const self = this;
     document.querySelectorAll('.rep-garantia-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
+      btn.addEventListener('click', async function () {
+        const dias = parseInt(btn.dataset.garantia, 10) || 0;
+        const esAdmin = !!(self.facturaUnlocked || self._tipoAcceso === 'admin');
+        const tipoActual = (self.reparacion && self.reparacion.tipoDoc)
+          || (self.documento && self.documento.tipoDoc)
+          || 'cotizacion';
+        const tramoObj = (self.garantiaTramos || []).find(function (t) { return t.dias === dias; });
+
+        if (esAdmin && tipoActual === 'factura' && tramoObj && tramoObj.pct > 0 && typeof self.abrirModalGarantiaAdmin === 'function') {
+          await self.abrirModalGarantiaAdmin(tramoObj);
+        } else {
+          self.cobrarGarantia = true;
+          self.garantiaNota = '';
+        }
+
         document.querySelectorAll('.rep-garantia-btn').forEach(function (b) { b.classList.remove('active'); });
         btn.classList.add('active');
         self.garantiaElegida = true;
-        self.garantiaSeleccionada = parseInt(btn.dataset.garantia, 10);
-        if (self.reparacion) self.reparacion.garantia = self.garantiaSeleccionada;
+        self.garantiaSeleccionada = dias;
+        if (self.reparacion) self.reparacion.garantia = dias;
 
         // ✅ ACTUALIZAR EL TOTAL VISUAL EN TIEMPO REAL
         if (self.service === 'reparacion') self.updateRepTotal();
@@ -2312,6 +2326,7 @@ const QuoteWizard = {
       });
     });
   },
+
 
   _attachValidezHandlers() {
     const self = this;
@@ -2753,11 +2768,12 @@ const QuoteWizard = {
       if (qty > 0) baseTotal += qty * (preciosMap[id] || 0);
     });
 
-    const tramo = self.garantiaTramos.find(function(t) { return t.dias === self.garantiaSeleccionada; });
+    const tramo = self.garantiaTramos.find(function (t) { return t.dias === self.garantiaSeleccionada; });
     let garantiaAmount = 0;
-    if (tramo && tramo.pct > 0) {
+    if (tramo && tramo.pct > 0 && self.cobrarGarantia !== false) {
       garantiaAmount = Math.round(baseTotal * tramo.pct);
     }
+
 
     const total = baseTotal + garantiaAmount;
     const el = document.getElementById('accTotalValue');
@@ -2794,7 +2810,8 @@ const QuoteWizard = {
       { id: 'cambio-cable-sata-caddy', cat: 'pc', label: 'Instalación de segundo disco en caddy DVD o adaptador SATA', precio: 850 },
       { id: 'cambio-ventilador-cpu', cat: 'pc', label: 'Reemplazo de ventilador / cooler de CPU o chasis', precio: 950 },
       { id: 'cambio-parlantes-webcam-laptop', cat: 'pc', label: 'Reemplazo de bocinas internas, webcam o antena WiFi de laptop', precio: 1300 },
-      { id: 'cambio-tarjeta-wifi-pc', cat: 'pc', label: 'Instalación o reemplazo de tarjeta WiFi / Bluetooth PCIe o M.2', precio: 950 },
+      { id: 'cambio-tarjeta-wifi-pc', cat: 'pc', label: 'Instalación de tarjeta Wi-Fi + Bluetooth M.2 / PCIe con antenas internas adhesivas (MAIN/AUX)', precio: 1200 },
+      { id: 'reparacion-encendido-pc', cat: 'pc', label: 'Reparación de PC que no enciende (corrección de falla y pruebas)', precio: 2200 },
       { id: 'cambio-fuente-poder-pc', cat: 'pc', label: 'Reemplazo de fuente de poder (PSU) de PC de escritorio', precio: 1200 },
       { id: 'instalacion-tarjeta-grafica', cat: 'pc', label: 'Instalación de tarjeta gráfica (GPU) y configuración de drivers', precio: 1100 },
       { id: 'cambio-procesador-cpu', cat: 'pc', label: 'Instalación o actualización de procesador (CPU) y pasta térmica', precio: 1600 },
@@ -2848,11 +2865,22 @@ const QuoteWizard = {
       { id: 'revision-inversor-baterias', cat: 'energia', label: 'Revisión de inversor, bornes, agua destilada y carga de baterías', precio: 1500 },
       { id: 'instalacion-protector-voltaje', cat: 'energia', label: 'Instalación de protector de voltaje / regleta rack para equipos', precio: 950 }
     ];
-    extrasCatalogo.forEach(function (nuevo) {
-      if (!cfg.problemas.some(function (p) { return p.id === nuevo.id; })) {
-        cfg.problemas.push(nuevo);
+    cfg.problemas.forEach(function (p) {
+      if ((p.label || '').trim() === 'No enciende (diagnóstico)' && Number(p.precio) === 1500) {
+        p.label = 'No enciende (diagnóstico impresora)';
       }
     });
+    extrasCatalogo.forEach(function (nuevo) {
+      const existente = cfg.problemas.find(function (p) { return p.id === nuevo.id; });
+      if (!existente) {
+        cfg.problemas.push(nuevo);
+      } else {
+        existente.cat = nuevo.cat;
+        existente.label = nuevo.label;
+        existente.precio = nuevo.precio;
+      }
+    });
+
 
 
     this.els.scopeTitle.textContent = 'Detalles de la reparación';
@@ -4856,9 +4884,10 @@ const QuoteWizard = {
       return t.dias === self.garantiaSeleccionada;
     });
     let garantiaDOP = 0;
-    if (tramo && tramo.pct > 0) {
+    if (tramo && tramo.pct > 0 && self.cobrarGarantia !== false) {
       garantiaDOP = Math.round(subtotalDOP * tramo.pct);
     }
+
 
     const totalDOP = subtotalDOP + garantiaDOP;
 
@@ -4927,9 +4956,10 @@ const QuoteWizard = {
 
     const tramo = self.garantiaTramos.find(function (t) { return parseInt(t.dias, 10) === parseInt(self.garantiaSeleccionada, 10); });
     let garantiaAmount = 0;
-    if (tramo && tramo.pct > 0) {
+    if (tramo && tramo.pct > 0 && self.cobrarGarantia !== false) {
       garantiaAmount = Math.round(baseTotal * tramo.pct);
     }
+
 
     const total = baseTotal + garantiaAmount;
     const el = document.getElementById('repTotalValue');
@@ -5050,9 +5080,15 @@ const QuoteWizard = {
       const tramo = self.garantiaTramos.find(function (t) { return t.dias === self.garantiaSeleccionada; });
       let gAmount = 0;
       if (tramo && tramo.pct > 0) {
-        gAmount = Math.round(subtotalItems * tramo.pct);
-        lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%', value: gAmount });
+        const notaGar = (self.garantiaNota || '').trim();
+        if (self.cobrarGarantia !== false) {
+          gAmount = Math.round(subtotalItems * tramo.pct);
+          lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%' + (notaGar ? ' · ' + notaGar : ''), value: gAmount });
+        } else {
+          lines.push({ label: 'Garantía ' + tramo.label, sub: notaGar, value: 0 });
+        }
       }
+
 
       let urgAmount = 0;
       if (urgentPct > 0) {
@@ -5100,9 +5136,15 @@ const QuoteWizard = {
       const tramo = self.garantiaTramos.find(function (t) { return t.dias === self.garantiaSeleccionada; });
       let gAmount = 0;
       if (tramo && tramo.pct > 0) {
-        gAmount = Math.round(baseRep * tramo.pct);
-        lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%', value: gAmount });
+        const notaGar = (self.garantiaNota || '').trim();
+        if (self.cobrarGarantia !== false) {
+          gAmount = Math.round(baseRep * tramo.pct);
+          lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%' + (notaGar ? ' · ' + notaGar : ''), value: gAmount });
+        } else {
+          lines.push({ label: 'Garantía ' + tramo.label, sub: notaGar, value: 0 });
+        }
       }
+
 
       let urgAmount = 0;
       if (urgentPct > 0) {
@@ -5167,9 +5209,15 @@ const QuoteWizard = {
     const tramo = self.garantiaTramos.find(function (t) { return t.dias === self.garantiaSeleccionada; });
     let gAmountDOP = 0;
     if (tramo && tramo.pct > 0) {
-      gAmountDOP = Math.round(subtotalDOP * tramo.pct);
-      lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%', value: gAmountDOP });
+      const notaGar = (self.garantiaNota || '').trim();
+      if (self.cobrarGarantia !== false) {
+        gAmountDOP = Math.round(subtotalDOP * tramo.pct);
+        lines.push({ label: 'Garantía ' + tramo.label, sub: '+' + Math.round(tramo.pct * 100) + '%' + (notaGar ? ' · ' + notaGar : ''), value: gAmountDOP });
+      } else {
+        lines.push({ label: 'Garantía ' + tramo.label, sub: notaGar, value: 0 });
+      }
     }
+
 
 
     let urgAmountDOP = 0;
@@ -5226,6 +5274,46 @@ const QuoteWizard = {
     }
     this.updateRepTotal();
   },
+    abrirModalGarantiaAdmin(tramo) {
+    const self = this;
+    return new Promise(function (resolve) {
+      const overlay = document.createElement('div');
+      overlay.className = 'pwd-overlay';
+      const pctTxt = '+' + Math.round((tramo.pct || 0) * 100) + '%';
+      const notaPrev = (self.garantiaNota || '').replace(/"/g, '&quot;');
+
+      overlay.innerHTML =
+        '<div class="pwd-modal" role="dialog" aria-modal="true" style="max-width:480px;width:92vw;">' +
+        '  <h3 class="pwd-modal__title">GARANTÍA · ' + String(tramo.label || '').toUpperCase() + '</h3>' +
+        '  <p class="pwd-modal__desc">¿Deseas sumar el recargo (' + pctTxt + ') al total de esta factura o dejarla incluida sin costo?</p>' +
+        '  <div class="tool-field" style="margin:14px 0 18px;text-align:left;">' +
+        '    <label for="garAdminNotaInput">Detalle opcional (solo sale en la factura si escribes algo)</label>' +
+        '    <input type="text" id="garAdminNotaInput" class="tool-input" placeholder="Ej: Cubre mano de obra y tarjeta instalada..." value="' + notaPrev + '">' +
+        '  </div>' +
+        '  <div class="pwd-modal__actions" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;">' +
+        '    <button type="button" class="pwd-btn pwd-btn--ghost" data-gar-choice="no">No sumar (RD$0)</button>' +
+        '    <button type="button" class="pwd-btn pwd-btn--primary" data-gar-choice="si">Sí, sumar ' + pctTxt + '</button>' +
+        '  </div>' +
+        '</div>';
+
+      document.body.appendChild(overlay);
+      document.body.classList.add('jcdc-modal-open');
+
+      const notaEl = overlay.querySelector('#garAdminNotaInput');
+      function cerrar(cobrar) {
+        self.cobrarGarantia = cobrar;
+        self.garantiaNota = ((notaEl && notaEl.value) || '').trim();
+        document.body.classList.remove('jcdc-modal-open');
+        overlay.remove();
+        resolve(true);
+      }
+
+      overlay.querySelector('[data-gar-choice="no"]').addEventListener('click', function () { cerrar(false); });
+      overlay.querySelector('[data-gar-choice="si"]').addEventListener('click', function () { cerrar(true); });
+    });
+  },
+
+
   abrirModalDetalleAccesorios(elegidos) {
     const self = this;
     self.accesoriosDetalles = self.accesoriosDetalles || {};
